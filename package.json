@@ -1,0 +1,20 @@
+{
+  "name": "tactical-rpg",
+  "version": "1.0.0",
+  "description": "Tactical RPG Isometric - Dofus inspired",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^12.9.0",
+    "phaser": "^3.90.0",
+    "phaser3-rex-plugins": "^1.80.18"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1"
+  }
+}

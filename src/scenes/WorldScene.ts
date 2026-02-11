@@ -1,0 +1,744 @@
+import Phaser from 'phaser';
+import { IsometricMap } from '../core/IsometricMap.js';
+import { WorldMap } from '../core/WorldMap.js';
+import { Pathfinding } from '../utils/Pathfinding.js';
+import { TurnManager } from '../managers/TurnManager.js';
+import { AudioManager } from '../managers/AudioManager.js';
+import { SpellManager } from '../core/Spell.js';
+import { Timeline } from '../ui/Timeline.js';
+import { StatsPanel } from '../ui/StatsPanel.js';
+import { SpellBook } from '../ui/SpellBook.js';
+import { DialogueSystem } from '../systems/DialogueSystem.js';
+import { ShopSystem } from '../systems/ShopSystem.js';
+import { Summon } from '../entities/Summon.js';
+import { LevelSystem, calculateCombatRewards } from '../systems/LevelSystem.js';
+import { GameState, gameData } from '../core/GameState.js';
+import { firebaseService } from '../services/FirebaseService.js';
+
+// Component imports
+import {
+    BackgroundManager,
+    PortalSystem,
+    CameraController,
+    CombatController,
+    EntityManager,
+    InputController,
+    CombatResultsManager
+} from '../components/index.js';
+
+
+export class WorldScene extends Phaser.Scene {
+    [key: string]: any;
+
+    constructor() {
+        super({ key: 'WorldScene' });
+
+        // Inicializar a null para evitar problemas, pero la inicialización real va en create/init
+        this.resetState();
+    }
+
+    preload() {
+        this.load.image('icon_map_transition', 'src/assets/img/icons/UI/cambiarmapa.png');
+
+        // Preload Ouch Animation Images
+        for (let i = 1; i <= 12; i++) {
+            this.load.image(`player_ouch_${i}`, `src/assets/img/razes/mage/ouch/${i}.png`);
+        }
+    }
+
+    resetState() {
+        this.map = null;
+        this.worldMap = null;
+        this.explorationMapData = null;
+
+        // Entidades
+        this.player = null;
+        this.enemyGroups = [];
+        this.enemies = [];
+        this.summons = [];
+        this.defeatedEnemies = [];
+        this.entities = [];
+
+        // Sistemas
+        this.pathfinding = null;
+        this.turnManager = null;
+        this.spellManager = null;
+        this.audioManager = null;
+        this.levelSystem = null;
+
+        // UI
+        this.timeline = null;
+        this.statsPanel = null;
+        this.spellBook = null;
+        this.dialogueSystem = null;
+        this.shopSystem = null;
+
+        // NPCs
+        this.npcs = [];
+
+        // Estado
+        this.playerSpells = [];
+        this.explorationPlayerPos = null;
+
+        // Components (will be initialized in create())
+        this.backgroundManager = null;
+        this.portalSystem = null;
+        this.cameraController = null;
+        this.combatController = null;
+        this.entityManager = null;
+        this.inputController = null;
+        this.combatResultsManager = null;
+    }
+
+    create() {
+        console.log('[WorldScene] Inicializando...');
+
+        // Create Ouch Animation
+        if (!this.anims.exists('player_ouch')) {
+            this.anims.create({
+                key: 'player_ouch',
+                frames: Array.from({ length: 12 }, (_, i) => ({ key: `player_ouch_${i + 1}` })),
+                frameRate: 12,
+                repeat: 0
+            });
+        }
+
+        // IMPORTANTE: Resetear todo el estado al iniciar la escena
+        this.resetState();
+
+        // Sistema de mundo
+        this.worldMap = new WorldMap(this);
+
+        // Initialize Components
+        this.backgroundManager = new BackgroundManager(this);
+        this.cameraController = new CameraController(this);
+        this.portalSystem = new PortalSystem(this);
+        this.combatController = new CombatController(this);
+        this.entityManager = new EntityManager(this);
+        this.inputController = new InputController(this);
+        this.combatResultsManager = new CombatResultsManager(this);
+
+        // Background
+        const currentZone = this.worldMap.getCurrentZone();
+        const bgConfig = currentZone.config ? currentZone.config.background : { top: 0x87CEEB, bottom: 0xE0F7FA };
+        this.backgroundManager.init(bgConfig);
+
+        // Mapa de exploración
+        this.createExplorationMap();
+
+        // Jugador
+        this.player = this.entityManager.createPlayer({ x: 6, y: 6 });
+
+        // Sistemas
+        this.pathfinding = new Pathfinding(this.map);
+        this.levelSystem = new LevelSystem(this);
+        this.turnManager = new TurnManager(this);
+        this.spellManager = new SpellManager(this, this.map);
+        this.audioManager = new AudioManager(this);
+        this.audioManager.init();
+
+        // Reproducir música de exploración por defecto
+        this.audioManager.playMusic('exploration');
+
+        // Sistemas de interacción
+        this.dialogueSystem = new DialogueSystem(this);
+        this.dialogueSystem.create();
+        this.shopSystem = new ShopSystem(this);
+        this.shopSystem.create();
+
+        // Grupos de enemigos
+        this.enemyGroups = this.entityManager.spawnEnemyGroupsForZone(currentZone, this.map);
+
+        // NPCs
+        this.npcs = this.entityManager.spawnNPCsForZone(this.worldMap.currentX, this.worldMap.currentY, this.map);
+
+        // Entidades
+        this.entities = [this.player];
+
+        // UI
+        this.createUI();
+
+        // Inicializar playerSpells con los hechizos equipados
+        if (this.spellBook) {
+            this.playerSpells = this.spellBook.getEquippedSpells();
+        } else {
+            // Fallback si spellBook no está listo aún (aunque createUI lo crea)
+            this.playerSpells = [];
+        }
+
+        // Input
+        this.inputController.setupInput();
+
+        // GameHUD (Overlay UI)
+        this.scene.launch('GameHUD', { worldScene: this });
+        this.scene.moveAbove('WorldScene', 'GameHUD');
+
+        const hudScene = this.scene.get('GameHUD') as Phaser.Scene | null;
+        if (hudScene) {
+            if (hudScene.sys.isActive()) {
+                this.createHUD();
+            } else {
+                hudScene.events.once(Phaser.Scenes.Events.CREATE, () => this.createHUD());
+            }
+        }
+
+        // CombatUI
+        this.scene.launch('CombatUI', { worldScene: this });
+        this.scene.moveAbove('GameHUD', 'CombatUI'); // Combat UI on top
+
+        // Mini-mapa (Bottom-Right)
+        this.worldMap.createMiniMap(this.scale.width - 85, this.scale.height - 85);
+        this.worldMap.showZoneName();
+
+        // Eventos
+        this.setupEvents();
+
+        // Resize event
+        this.scale.on('resize', this.handleResize, this);
+
+        // Configuración de cámara
+        this.cameraController.centerCameraOnMap();
+
+        // Textos de estado
+        this.stateText = this.add.text(this.scale.width / 2, 80, '', {
+            fontSize: '32px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 4
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(2000);
+
+        // Setup player XP listener
+        this.events.on('player-xp-changed', async (data) => {
+            if (this.player.characterId) {
+                await firebaseService.updateCharacterXP(
+                    this.player.characterId,
+                    this.player.xp,
+                    this.player.stats.level,
+                    this.player.spellIds
+                );
+                console.log('[WorldScene] Progress saved to Firebase');
+            }
+        });
+
+        console.log('[WorldScene] Listo');
+
+        // Escuchar evento shutdown
+        this.events.once('shutdown', this.shutdown, this);
+    }
+
+    shutdown() {
+        console.log('[WorldScene] Shutting down...');
+
+        // 1. Detener y destruir el audio manager
+        if (this.audioManager) {
+            this.audioManager.destroy();
+            this.audioManager = null;
+        }
+
+        // 2. Limpiar escuchas del Scale Manager
+        this.scale.off('resize', this.handleResize, this);
+
+        // 3. Limpiar inputs (Teclado y Ratón)
+        if (this.input) {
+            if (this.input.keyboard) {
+                this.input.keyboard.removeAllListeners();
+            }
+            this.input.removeAllListeners();
+        }
+
+        // 4. Limpiar eventos locales de la escena
+        this.events.off('panel-opened');
+        this.events.off('panel-closed');
+        this.events.off('stat-changed');
+        this.events.off('player-xp-changed');
+        this.events.off('enemy-group-clicked');
+        this.events.off('attack-enemy');
+        this.events.off('examine-enemy');
+        this.events.off('enemy-died');
+        this.events.off('summon-created');
+        this.events.off('summon-expired');
+        this.events.off('summon-died');
+        this.events.off('player-level-up');
+        this.events.off('spells-changed');
+        this.events.off('combat-ended');
+        this.events.off('ui-panel-opened');
+        this.events.off('ui-panel-closed');
+        this.events.off('timeline-update');
+
+        // 5. Destruir managers y sistemas
+        if (this.turnManager) {
+            this.turnManager.destroy();
+            this.turnManager = null;
+        }
+
+        if (this.combatController) {
+            this.combatController.destroy();
+            this.combatController = null;
+        }
+
+        if (this.inputController) {
+            this.inputController.destroy();
+            this.inputController = null;
+        }
+
+        if (this.map) {
+            this.map.destroy();
+            this.map = null;
+        }
+
+        // Limpiar referencias
+        this.player = null;
+        this.worldMap = null;
+        this.enemies = [];
+        this.summons = [];
+        this.entities = [];
+        this.pathfinding = null;
+        this.levelSystem = null;
+        this.spellManager = null;
+        this.backgroundManager = null;
+        this.portalSystem = null;
+        this.cameraController = null;
+        this.entityManager = null;
+        this.combatResultsManager = null;
+
+        console.log('[WorldScene] Shutdown complete');
+    }
+
+
+
+    /**
+     * Crea el mapa de exploración con portales
+     */
+    createExplorationMap() {
+        const zone = this.worldMap.getCurrentZone();
+
+        // Limpiar anterior
+        if (this.map) {
+            this.enemyGroups = this.entityManager.clearEnemyGroups(this.enemyGroups);
+            this.portalSystem.clearPortals();
+        }
+
+        // Nuevo mapa
+        this.map = new IsometricMap(this, 12, 12, zone.config);
+        this.map.drawGrid();
+
+        // Actualizar fondo según la zona
+        if (zone.config && zone.config.background) {
+            this.backgroundManager.updateBackground(zone.config.background);
+        }
+
+        // Obstáculos
+        const excludePositions = [{ x: 6, y: 6 }];
+        this.map.generateRandomObstacles(zone.obstacleCount, excludePositions);
+
+        // Crear portales en los bordes
+        this.portalSystem.createPortalTiles();
+
+        // Actualizar sistemas
+        if (this.pathfinding) {
+            this.pathfinding = new Pathfinding(this.map);
+        }
+        if (this.spellManager) {
+            this.spellManager.map = this.map;
+        }
+
+        // Re-centrar si ya estamos inicializados
+        if (this.cameras && this.cameras.main) {
+            this.cameraController.centerCameraOnMap();
+        }
+    }
+
+
+
+    /**
+     * UI
+     */
+    createUI() {
+        this.timeline = new Timeline(this, 350, 20);
+
+        this.statsPanel = new StatsPanel(this);
+        this.statsPanel.create(this.player);
+
+        // this.contextMenu = new ContextMenu(this);
+        // this.contextMenu.create();
+
+        this.spellText = this.add.text(this.scale.width / 2, this.scale.height - 150, '', {
+            fontSize: '20px',
+            color: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 2
+        }).setOrigin(0.5).setDepth(2000).setVisible(false);
+
+        // PauseScene se maneja de forma independiente
+
+        // Inventory movido a GameHUD
+    }
+
+
+    createHUD() {
+        // Obsoleto: Manejado por GameHUD
+        this.events.emit('update-hud-player', this.player);
+        if (this.worldMap) {
+            this.events.emit('update-hud-zone', this.worldMap.getCurrentZone().name);
+        }
+    }
+
+    handleResize(gameSize) {
+        const { width, height } = gameSize;
+
+        // Delegate to components
+        if (this.cameraController) {
+            this.cameraController.handleResize(width, height);
+        }
+
+        // Update MiniMap position
+        if (this.worldMap && this.worldMap.miniMapContainer) {
+            this.worldMap.miniMapContainer.setPosition(width - 85, height - 85);
+        }
+
+        // Update state text position
+        if (this.stateText) {
+            this.stateText.setPosition(width / 2, 80);
+        }
+    }
+
+    updatePlayerInfo() {
+        this.events.emit('update-hud-player', this.player);
+    }
+
+    createPlayerHealthBar() {
+        this.playerHpBarBg = this.add.graphics();
+        this.playerHpBarFill = this.add.graphics();
+        this.updatePlayerHealthBar();
+    }
+
+    updatePlayerHealthBar() {
+        if (!this.playerHpBarBg || !this.playerHpBarFill) return;
+
+        const { x: isoX, y: isoY } = this.map.cartesianToIsometric(this.player.gridX, this.player.gridY);
+
+        this.playerHpBarBg.clear();
+        this.playerHpBarBg.fillStyle(0x333333, 0.8);
+        this.playerHpBarBg.fillRect(isoX - 15, isoY - 50, 30, 4);
+        this.playerHpBarBg.setDepth(this.player.graphics.depth + 1);
+
+        const hpPercent = this.player.stats.hp / this.player.stats.maxHp;
+        const color = hpPercent > 0.5 ? 0x44ff44 : (hpPercent > 0.25 ? 0xffaa00 : 0xff4444);
+
+        this.playerHpBarFill.clear();
+        this.playerHpBarFill.fillStyle(color, 1);
+        this.playerHpBarFill.fillRect(isoX - 15, isoY - 50, 30 * hpPercent, 4);
+        this.playerHpBarFill.setDepth(this.player.graphics.depth + 2);
+    }
+
+    setupEvents() {
+        // Click en grupo (NO auto-mover, solo menú)
+        this.events.on('enemy-group-clicked', (data) => {
+            if (gameData.currentState === GameState.EXPLORATION) {
+                // Emitir evento para GameHUD con coorddendas de pantalla (convertir si es necesario)
+                // data.x/y vienen de pointer.x/y (screen) o pointer.worldX/Y?
+                // EnemyGroup.onClick pasa pointer.x/y que son SCREEN. GameHUD usa SCREEN. Correcto.
+                this.events.emit('show-context-menu', data);
+            }
+        });
+
+        // Atacar - AHORA el jugador se mueve
+        this.events.on('attack-enemy', (data) => {
+            this.startCombatApproach(data.target);
+        });
+
+        this.events.on('examine-enemy', (data) => {
+            this.showEnemyInfo(data.target);
+        });
+
+        this.events.on('enemy-died', (enemy) => {
+            this.handleEnemyDeath(enemy);
+        });
+
+        this.events.on('summon-created', (data) => {
+            this.createSummon(data);
+        });
+
+        this.events.on('summon-expired', (summon) => {
+            this.removeSummon(summon);
+        });
+        this.events.on('summon-died', (summon) => {
+            this.removeSummon(summon);
+        });
+
+        this.events.on('player-level-up', () => {
+            this.updatePlayerInfo();
+            this.audioManager.playEventTone('levelUp');
+        });
+
+        this.events.on('stat-changed', async () => {
+            this.updatePlayerInfo();
+            this.updatePlayerHealthBar();
+
+            // Guardar stats en Firebase
+            if (this.player.characterId) {
+                await firebaseService.updateCharacterStats(
+                    this.player.characterId,
+                    this.player.stats
+                );
+                console.log('[WorldScene] Stats saved to Firebase');
+            }
+        });
+
+        this.events.on('spells-changed', (spells) => {
+            this.playerSpells = spells;
+        });
+
+        this.events.on('combat-ended', (data) => {
+            this.onCombatEnd(data.result);
+        });
+
+
+
+        // UI Blocking
+        this.events.on('ui-panel-opened', () => {
+            this.isInputBlocked = true;
+        });
+        this.events.on('ui-panel-closed', () => {
+            this.isInputBlocked = false;
+        });
+
+        this.events.on('timeline-update', (data) => {
+            if (this.timeline) {
+                this.timeline.updateTurn(data.currentIndex);
+            }
+        });
+    }
+
+    /**
+     * Inicia acercamiento para combate (delegado a CombatController)
+     */
+    startCombatApproach(group) {
+        this.combatController.startCombatApproach(group);
+    }
+
+    /**
+     * Entra a la arena de combate (delegado a CombatController)
+     */
+    enterCombatArena(group) {
+        this.combatController.enterCombatArena(group);
+    }
+
+    /**
+     * Finish preparation (delegado a CombatController)
+     */
+    finishPreparation() {
+        this.combatController.finishPreparation();
+    }
+
+    /**
+     * Exit combat arena (delegado a CombatController)
+     */
+    exitCombatArena(restoreEnemyGroup = false) {
+        this.combatController.exitCombatArena(restoreEnemyGroup);
+    }
+
+    /**
+     * Finish combat (delegado a CombatController)
+     */
+    finishCombat() {
+        this.combatController.finishCombat();
+    }
+
+    createSummon(data) {
+        const summon = new Summon(this, this.map, data.x, data.y, {
+            name: 'Jalató',
+            hp: data.hp,
+            damage: data.damage,
+            pm: data.pm,
+            owner: data.owner,
+            duration: 3
+        });
+
+        this.summons.push(summon);
+        this.entities.push(summon);
+
+        if (gameData.currentState === GameState.COMBAT) {
+            this.turnManager.turnOrder.push(summon);
+            this.timeline.addEntity(summon);
+        }
+    }
+
+    removeSummon(summon) {
+        const idx = this.summons.indexOf(summon);
+        if (idx > -1) this.summons.splice(idx, 1);
+
+        const entityIdx = this.entities.indexOf(summon);
+        if (entityIdx > -1) this.entities.splice(entityIdx, 1);
+
+        this.turnManager.removeEntity(summon);
+        this.timeline.removeEntity(summon);
+    }
+
+    showEnemyInfo(group) {
+        // Composition ahora es un array de configs
+        const composition = group.composition.map(c => c.name).join(', ');
+
+        const text = this.add.text(640, 360,
+            `${group.name}\nNivel: ${group.averageLevel}\n\n${composition}`,
+            {
+                fontSize: '16px',
+                color: '#ffffff',
+                backgroundColor: '#222222',
+                padding: { x: 20, y: 12 },
+                align: 'center'
+            }
+        ).setOrigin(0.5).setDepth(3500);
+
+        this.time.delayedCall(2500, () => text.destroy());
+    }
+
+    handleEnemyDeath(enemy) {
+        this.entityManager.handleEnemyDeath(enemy);
+    }
+
+    onCombatEnd(result) {
+        this.combatResultsManager.onCombatEnd(result);
+    }
+
+    showRewardsScreen() {
+        const rewards = calculateCombatRewards(this.player, this.defeatedEnemies, this.levelSystem);
+
+        this.player.kamas = (this.player.kamas || 0) + rewards.kamas;
+
+        // Usar nuevo método gainExperience que guarda en Firebase automáticamente
+        const xpResult = this.player.gainExperience(rewards.xp);
+        const levelsGained = xpResult.leveledUp ? (xpResult.newLevel - (this.player.stats.level - 1)) : 0;
+
+        // Añadir drops al inventario
+        if (rewards.drops) {
+            rewards.drops.forEach(item => {
+                this.inventory.addItem(item);
+            });
+        }
+
+        // Datos para el panel
+        const duration = Date.now() - (this.combatStartTime || Date.now());
+        const rounds = this.turnManager ? this.turnManager.roundNumber : 1;
+
+        // Lanzar panel de victoria
+        this.scene.launch('VictoryPanel', {
+            worldScene: this,
+            xp: rewards.xp,
+            kamas: rewards.kamas,
+            drops: rewards.drops,
+            enemiesDefeated: rewards.enemiesDefeated,
+            duration: duration,
+            rounds: rounds,
+            levelsGained: levelsGained,
+            player: this.player,
+            enemies: this.combatParticipants?.enemies || []
+        });
+    }
+
+    showDefeatScreen() {
+        const duration = Date.now() - (this.combatStartTime || Date.now());
+        const rounds = this.turnManager ? this.turnManager.roundNumber : 1;
+
+        // Lanzar panel de derrota
+        this.scene.launch('DefeatPanel', {
+            worldScene: this,
+            duration: duration,
+            rounds: rounds,
+            enemies: this.enemies.map(e => ({ name: e.name, stats: e.stats }))
+        });
+    }
+
+    handleDefeatReturn() {
+        // Restaurar el grupo enemigo que nos derrotó
+        this.exitCombatArena(true);
+
+        // Limpiar estado de combate pero NO destruir el grupo
+        this.updatePlayerInfo();
+        this.defeatedEnemies = [];
+        this.enemies = [];
+        this.entities = [this.player];
+        this.currentCombatGroup = null;
+    }
+
+    // Delegated to InputController
+    handleClick(screenX, screenY) {
+        this.inputController.handleClick(screenX, screenY);
+    }
+
+    handleCombatClick(gridX, gridY) {
+        this.inputController.handleCombatClick(gridX, gridY);
+    }
+
+    async executeEnemyTurn(enemy) {
+        await enemy.executeAITurn(this.player, this.pathfinding);
+        this.updatePlayerHealthBar();
+        this.timeline.updateEntityHP(this.player);
+
+        await this.delay(300);
+
+        if (this.player.stats.hp <= 0) {
+            this.turnManager.endCombat('defeat');
+            this.timeline.hide();
+            return;
+        }
+
+        this.turnManager.endTurn();
+    }
+
+    delay(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    selectSpell(index) {
+        if (!this.inputController) return;
+        this.inputController.selectSpell(index);
+    }
+
+    cancelSpell() {
+        if (!this.inputController) return;
+        this.inputController.cancelSpell();
+    }
+
+    getOccupiedTiles(exclude: any[] = []): Set<string> {
+        const excluded = new Set(exclude);
+        const occupied = new Set<string>();
+
+        for (const entity of this.entities || []) {
+            if (!entity) continue;
+            if (excluded.has(entity)) continue;
+            occupied.add(`${entity.gridX},${entity.gridY}`);
+        }
+
+        return occupied;
+    }
+
+    update(time, delta) {
+        // Actualizar nubes
+        if (this.backgroundManager) {
+            this.backgroundManager.updateClouds(delta);
+        }
+
+        if (this.player && this.playerHpBarBg) {
+            this.updatePlayerHealthBar();
+        }
+
+        // Actualizar grupos de enemigos (movimiento aleatorio)
+        if (gameData.currentState === GameState.EXPLORATION) {
+            for (const group of this.enemyGroups) {
+                group.update(time, delta);
+            }
+        }
+    }
+
+    /**
+     * Verifica si hay algún panel de UI abierto que deba bloquear el input de mundo
+     */
+    isUIPanelVisible() {
+        const hud = this.scene.get('GameHUD') as any;
+        if (!hud) return false;
+
+        return (hud.inventory?.isVisible || hud.statsPanel?.isVisible || hud.spellBook?.isVisible);
+    }
+}

@@ -1,0 +1,268 @@
+{
+    "fireball": {
+        "id": "fireball",
+        "name": "Bola de Fuego",
+        "description": "Lanza una esfera de fuego que inflige daño de fuego al impactar.",
+        "class": "mage",
+        "element": "fire",
+        "icon": "spell_fireball.png",
+        "animation": "anim_fireball",
+        "sound": "sfx_fire_impact",
+        "paCost": 4,
+        "minRange": 1,
+        "maxRange": 6,
+        "baseDamage": 20,
+        "areaPattern": "single",
+        "areaSize": 0,
+        "requiresLineOfSight": true,
+        "cooldown": 0,
+        "unlockLevel": 1,
+        "color": "0xff4444"
+    },
+    "spark": {
+        "id": "spark",
+        "name": "Chispa",
+        "description": "Un pequeño proyectil de fuego. Bajo coste, bajo daño.",
+        "class": "mage",
+        "element": "fire",
+        "icon": "spell_spark.png",
+        "animation": "anim_spark",
+        "sound": "sfx_fire_small",
+        "paCost": 2,
+        "minRange": 1,
+        "maxRange": 4,
+        "baseDamage": 10,
+        "areaPattern": "single",
+        "areaSize": 0,
+        "unlockLevel": 1,
+        "color": "0xff6644"
+    },
+    "iceSpear": {
+        "id": "iceSpear",
+        "name": "Lanza de Hielo",
+        "description": "Proyectil de hielo penetrante con daño de agua.",
+        "class": "mage",
+        "element": "water",
+        "icon": "spell_ice_spear.png",
+        "paCost": 3,
+        "minRange": 1,
+        "maxRange": 5,
+        "baseDamage": 16,
+        "areaPattern": "single",
+        "unlockLevel": 4,
+        "color": "0x44aaff"
+    },
+    "teleport": {
+        "id": "teleport",
+        "name": "Teleportación",
+        "description": "Te teleporta instantáneamente a una celda vacía.",
+        "class": "mage",
+        "element": "air",
+        "icon": "spell_teleport.png",
+        "paCost": 4,
+        "minRange": 1,
+        "maxRange": 6,
+        "baseDamage": 0,
+        "effects": [
+            {
+                "type": "teleport"
+            }
+        ],
+        "unlockLevel": 12,
+        "color": "0xaa44ff"
+    },
+    "slash": {
+        "id": "slash",
+        "name": "Tajo",
+        "description": "Un golpe cortante cuerpo a cuerpo.",
+        "class": "warrior",
+        "element": "earth",
+        "icon": "spell_slash.png",
+        "paCost": 3,
+        "minRange": 1,
+        "maxRange": 1,
+        "baseDamage": 15,
+        "unlockLevel": 1,
+        "color": "0xcc8844"
+    },
+    "shieldBash": {
+        "id": "shieldBash",
+        "name": "Golpe de Escudo",
+        "description": "Golpea con el escudo, empujando al enemigo 1 celda.",
+        "class": "warrior",
+        "element": "earth",
+        "icon": "spell_shield_bash.png",
+        "paCost": 4,
+        "minRange": 1,
+        "maxRange": 1,
+        "baseDamage": 10,
+        "effects": [
+            {
+                "type": "push",
+                "distance": 1
+            }
+        ],
+        "unlockLevel": 3,
+        "color": "0x888888"
+    },
+    "charge": {
+        "id": "charge",
+        "name": "Carga",
+        "description": "Se lanza hacia el enemigo y golpea con fuerza.",
+        "class": "warrior",
+        "element": "earth",
+        "icon": "spell_charge.png",
+        "paCost": 4,
+        "minRange": 2,
+        "maxRange": 4,
+        "baseDamage": 18,
+        "effects": [
+            {
+                "type": "moveToTarget"
+            }
+        ],
+        "unlockLevel": 10,
+        "color": "0xdd6622"
+    },
+    "quickShot": {
+        "id": "quickShot",
+        "name": "Disparo Rápido",
+        "description": "Un disparo básico con el arco.",
+        "class": "archer",
+        "element": "air",
+        "icon": "spell_quick_shot.png",
+        "paCost": 3,
+        "minRange": 2,
+        "maxRange": 6,
+        "baseDamage": 12,
+        "unlockLevel": 1,
+        "color": "0x88ff88"
+    },
+    "piercingArrow": {
+        "id": "piercingArrow",
+        "name": "Flecha Perforante",
+        "description": "Atraviesa al objetivo y daña al siguiente en línea.",
+        "class": "archer",
+        "element": "air",
+        "icon": "spell_piercing_arrow.png",
+        "paCost": 4,
+        "minRange": 2,
+        "maxRange": 7,
+        "baseDamage": 18,
+        "areaPattern": "line",
+        "areaSize": 2,
+        "unlockLevel": 5,
+        "color": "0x66dd66"
+    },
+    "retreat": {
+        "id": "retreat",
+        "name": "Retirada",
+        "description": "Salta hacia atrás 2 celdas alejándote del peligro.",
+        "class": "archer",
+        "element": "air",
+        "icon": "spell_retreat.png",
+        "paCost": 2,
+        "minRange": 0,
+        "maxRange": 0,
+        "baseDamage": 0,
+        "effects": [
+            {
+                "type": "pushSelf",
+                "distance": -2
+            }
+        ],
+        "unlockLevel": 3,
+        "color": "0x88ccff"
+    },
+    "minorHeal": {
+        "id": "minorHeal",
+        "name": "Curación Menor",
+        "description": "Restaura una pequeña cantidad de vida.",
+        "class": "healer",
+        "element": "water",
+        "icon": "spell_minor_heal.png",
+        "paCost": 2,
+        "minRange": 0,
+        "maxRange": 4,
+        "baseHeal": 15,
+        "unlockLevel": 1,
+        "color": "0x44ff44"
+    },
+    "majorHeal": {
+        "id": "majorHeal",
+        "name": "Curación Mayor",
+        "description": "Restaura una gran cantidad de vida.",
+        "class": "healer",
+        "element": "water",
+        "icon": "spell_major_heal.png",
+        "paCost": 4,
+        "minRange": 0,
+        "maxRange": 3,
+        "baseHeal": 35,
+        "unlockLevel": 5,
+        "color": "0x22ff22"
+    },
+    "purify": {
+        "id": "purify",
+        "name": "Purificar",
+        "description": "Elimina efectos negativos del objetivo.",
+        "class": "healer",
+        "element": "water",
+        "icon": "spell_purify.png",
+        "paCost": 2,
+        "minRange": 0,
+        "maxRange": 3,
+        "effects": [
+            {
+                "type": "dispel",
+                "targetType": "debuff"
+            }
+        ],
+        "unlockLevel": 4,
+        "color": "0xffffaa"
+    },
+    "summonWisp": {
+        "id": "summonWisp",
+        "name": "Invocar Fuego Fatuo",
+        "description": "Invoca un pequeño espíritu de fuego que ataca enemigos.",
+        "class": "summoner",
+        "element": "fire",
+        "icon": "spell_summon_wisp.png",
+        "paCost": 4,
+        "minRange": 1,
+        "maxRange": 4,
+        "effects": [
+            {
+                "type": "summon",
+                "summonType": "wisp",
+                "hp": 20,
+                "damage": 8,
+                "pm": 3
+            }
+        ],
+        "unlockLevel": 1,
+        "color": "0xff8844"
+    },
+    "summonGolem": {
+        "id": "summonGolem",
+        "name": "Invocar Golem",
+        "description": "Invoca un resistente golem de tierra.",
+        "class": "summoner",
+        "element": "earth",
+        "icon": "spell_summon_golem.png",
+        "paCost": 5,
+        "minRange": 1,
+        "maxRange": 3,
+        "effects": [
+            {
+                "type": "summon",
+                "summonType": "golem",
+                "hp": 50,
+                "damage": 12,
+                "pm": 2
+            }
+        ],
+        "unlockLevel": 6,
+        "color": "0x886644"
+    }
+}

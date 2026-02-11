@@ -1,0 +1,253 @@
+{
+    "sword_01": {
+        "id": "sword_01",
+        "name": "Espada de Madera",
+        "description": "Una espada básica tallada en madera. Ideal para principiantes.",
+        "type": "weapon",
+        "rarity": "common",
+        "sprite": "sword_wood.png",
+        "icon": "icon_sword_wood.png",
+        "stats": {
+            "damage": 5,
+            "str": 2
+        },
+        "requirements": {
+            "level": 1
+        },
+        "sellPrice": 10
+    },
+    "sword_02": {
+        "id": "sword_02",
+        "name": "Espada de Hierro",
+        "description": "Una espada forjada en hierro. Resistente y confiable.",
+        "type": "weapon",
+        "rarity": "common",
+        "sprite": "sword_iron.png",
+        "icon": "icon_sword_iron.png",
+        "stats": {
+            "damage": 12,
+            "str": 5
+        },
+        "requirements": {
+            "level": 5
+        },
+        "sellPrice": 50
+    },
+    "sword_03": {
+        "id": "sword_03",
+        "name": "Espada Flamígera",
+        "description": "Una espada imbuida con fuego elemental.",
+        "type": "weapon",
+        "rarity": "rare",
+        "sprite": "sword_fire.png",
+        "icon": "icon_sword_fire.png",
+        "stats": {
+            "damage": 25,
+            "str": 10,
+            "int": 5
+        },
+        "requirements": {
+            "level": 15
+        },
+        "sellPrice": 500
+    },
+    "staff_01": {
+        "id": "staff_01",
+        "name": "Bastón de Aprendiz",
+        "description": "Un bastón simple para magos novatos.",
+        "type": "weapon",
+        "rarity": "common",
+        "sprite": "staff_basic.png",
+        "icon": "icon_staff_basic.png",
+        "stats": {
+            "damage": 3,
+            "int": 8
+        },
+        "requirements": {
+            "level": 1,
+            "class": "mage"
+        },
+        "sellPrice": 15
+    },
+    "bow_01": {
+        "id": "bow_01",
+        "name": "Arco Corto",
+        "description": "Un arco ligero de corto alcance.",
+        "type": "weapon",
+        "rarity": "common",
+        "sprite": "bow_short.png",
+        "icon": "icon_bow_short.png",
+        "stats": {
+            "damage": 8,
+            "agi": 5
+        },
+        "requirements": {
+            "level": 1,
+            "class": "archer"
+        },
+        "sellPrice": 20
+    },
+    "helmet_01": {
+        "id": "helmet_01",
+        "name": "Casco de Cuero",
+        "description": "Protección básica para la cabeza.",
+        "type": "helmet",
+        "rarity": "common",
+        "sprite": "helmet_leather.png",
+        "icon": "icon_helmet_leather.png",
+        "stats": {
+            "vit": 10
+        },
+        "requirements": {
+            "level": 1
+        },
+        "sellPrice": 25
+    },
+    "armor_01": {
+        "id": "armor_01",
+        "name": "Armadura de Cuero",
+        "description": "Armadura ligera que permite movilidad.",
+        "type": "armor",
+        "rarity": "common",
+        "sprite": "armor_leather.png",
+        "icon": "icon_armor_leather.png",
+        "stats": {
+            "vit": 20,
+            "agi": 2
+        },
+        "requirements": {
+            "level": 1
+        },
+        "sellPrice": 40
+    },
+    "armor_02": {
+        "id": "armor_02",
+        "name": "Cota de Malla",
+        "description": "Armadura de anillos metálicos entrelazados.",
+        "type": "armor",
+        "rarity": "uncommon",
+        "sprite": "armor_chainmail.png",
+        "icon": "icon_armor_chainmail.png",
+        "stats": {
+            "vit": 40,
+            "str": 3
+        },
+        "requirements": {
+            "level": 10
+        },
+        "sellPrice": 150
+    },
+    "boots_01": {
+        "id": "boots_01",
+        "name": "Botas de Viajero",
+        "description": "Botas cómodas para largos viajes.",
+        "type": "boots",
+        "rarity": "common",
+        "sprite": "boots_traveler.png",
+        "icon": "icon_boots_traveler.png",
+        "stats": {
+            "agi": 3,
+            "pm": 1
+        },
+        "requirements": {
+            "level": 1
+        },
+        "sellPrice": 30
+    },
+    "ring_01": {
+        "id": "ring_01",
+        "name": "Anillo de Fuerza",
+        "description": "Un anillo que aumenta la fuerza del portador.",
+        "type": "ring",
+        "rarity": "uncommon",
+        "sprite": "ring_strength.png",
+        "icon": "icon_ring_strength.png",
+        "stats": {
+            "str": 10
+        },
+        "requirements": {
+            "level": 5
+        },
+        "sellPrice": 100
+    },
+    "amulet_01": {
+        "id": "amulet_01",
+        "name": "Amuleto de Vitalidad",
+        "description": "Aumenta la resistencia del portador.",
+        "type": "amulet",
+        "rarity": "uncommon",
+        "sprite": "amulet_vitality.png",
+        "icon": "icon_amulet_vitality.png",
+        "stats": {
+            "vit": 25
+        },
+        "requirements": {
+            "level": 5
+        },
+        "sellPrice": 120
+    },
+    "potion_hp": {
+        "id": "potion_hp",
+        "name": "Poción de Vida",
+        "description": "Restaura 50 puntos de vida.",
+        "type": "consumable",
+        "rarity": "common",
+        "sprite": "potion_red.png",
+        "icon": "icon_potion_red.png",
+        "stackable": true,
+        "maxStack": 99,
+        "effect": {
+            "type": "heal",
+            "value": 50
+        },
+        "sellPrice": 10
+    },
+    "potion_hp_large": {
+        "id": "potion_hp_large",
+        "name": "Poción de Vida Grande",
+        "description": "Restaura 150 puntos de vida.",
+        "type": "consumable",
+        "rarity": "uncommon",
+        "sprite": "potion_red_large.png",
+        "icon": "icon_potion_red_large.png",
+        "stackable": true,
+        "maxStack": 50,
+        "effect": {
+            "type": "heal",
+            "value": 150
+        },
+        "sellPrice": 35
+    },
+    "potion_pa": {
+        "id": "potion_pa",
+        "name": "Poción de Energía",
+        "description": "Restaura 3 PA en combate.",
+        "type": "consumable",
+        "rarity": "uncommon",
+        "sprite": "potion_blue.png",
+        "icon": "icon_potion_blue.png",
+        "stackable": true,
+        "maxStack": 50,
+        "effect": {
+            "type": "restorePA",
+            "value": 3
+        },
+        "sellPrice": 25
+    },
+    "bread": {
+        "id": "bread",
+        "name": "Pan",
+        "description": "Pan fresco. Restaura un poco de vida.",
+        "type": "consumable",
+        "rarity": "common",
+        "sprite": "food_bread.png",
+        "icon": "icon_bread.png",
+        "stackable": true,
+        "maxStack": 99,
+        "effect": {
+            "type": "heal",
+            "value": 20
+        },
+        "sellPrice": 2
+    }
+}
