@@ -18,6 +18,23 @@ export class EntityManager {
         this.scene = scene;
     }
 
+    private findNearestWalkable(map, position, maxRadius = 5) {
+        if (map.isWalkable(position.x, position.y)) return position;
+
+        for (let r = 1; r <= maxRadius; r++) {
+            for (let dx = -r; dx <= r; dx++) {
+                for (let dy = -r; dy <= r; dy++) {
+                    if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+                    const x = position.x + dx;
+                    const y = position.y + dy;
+                    if (map.isWalkable(x, y)) return { x, y };
+                }
+            }
+        }
+
+        return position;
+    }
+
     /**
      * Create player entity
      * @param {Object} position - Starting position {x, y}
@@ -92,6 +109,55 @@ export class EntityManager {
     }
 
     /**
+     * Spawn enemy groups around a center point (continuous world)
+     */
+    spawnEnemyGroupsAround(center, zone, map, radius = 8) {
+        const groups = [];
+        const count = Math.max(1, zone.enemyGroupCount || 2);
+        let attempts = 0;
+        const maxAttempts = count * 30;
+
+        while (groups.length < count && attempts < maxAttempts) {
+            const dx = Math.floor(Math.random() * (radius * 2 + 1)) - radius;
+            const dy = Math.floor(Math.random() * (radius * 2 + 1)) - radius;
+            const x = center.x + dx;
+            const y = center.y + dy;
+
+            if (!map.isWalkable(x, y)) {
+                attempts++;
+                continue;
+            }
+
+            if (Math.abs(dx) + Math.abs(dy) < 2) {
+                attempts++;
+                continue;
+            }
+
+            const isDuplicate = groups.some(g => g.gridX === x && g.gridY === y);
+            if (isDuplicate) {
+                attempts++;
+                continue;
+            }
+
+            const enemyType = zone.enemyTypes[Math.floor(Math.random() * zone.enemyTypes.length)];
+            const groupSize = Math.floor(Math.random() * 3) + 1;
+            const config = getEnemyConfig(enemyType);
+            const typeName = config ? config.name : 'Enemigo';
+
+            const group = new EnemyGroup(this.scene, map, x, y, {
+                type: enemyType,
+                name: `Grupo de ${typeName}s`,
+                size: groupSize
+            });
+
+            groups.push(group);
+            attempts++;
+        }
+
+        return groups;
+    }
+
+    /**
      * Spawn NPCs for current zone
      * @param {Number} zoneX - Zone X coordinate
      * @param {Number} zoneY - Zone Y coordinate
@@ -104,7 +170,8 @@ export class EntityManager {
         // NPC in central zone (1,1)
         if (zoneX === 1 && zoneY === 1) {
             // Merchant
-            const merchant = new NPC(this.scene, map, 4, 7, {
+            const merchantPos = this.findNearestWalkable(map, { x: 4, y: 7 });
+            const merchant = new NPC(this.scene, map, merchantPos.x, merchantPos.y, {
                 id: 'merchant_1',
                 name: 'Comerciante Leo',
                 type: 'merchant',
@@ -114,7 +181,8 @@ export class EntityManager {
             npcs.push(merchant);
 
             // Aldeano Sabio (Tutorial/Quest)
-            const elder = new NPC(this.scene, map, 8, 4, {
+            const elderPos = this.findNearestWalkable(map, { x: 8, y: 4 });
+            const elder = new NPC(this.scene, map, elderPos.x, elderPos.y, {
                 id: 'elder_1',
                 name: 'Anciano Sabio',
                 type: 'villager',
@@ -179,7 +247,8 @@ export class EntityManager {
 
         // Quest NPC in zone (0,1) - EJEMPLO LEGACY (Mantener para compatibilidad o refactorizar luego)
         if (zoneX === 0 && zoneY === 1) {
-            const questGiver = new NPC(this.scene, map, 6, 5, {
+            const questPos = this.findNearestWalkable(map, { x: 6, y: 5 });
+            const questGiver = new NPC(this.scene, map, questPos.x, questPos.y, {
                 id: 'quest_goblin_hunter',
                 name: 'Cazador Marcus',
                 type: 'quest',
@@ -194,6 +263,86 @@ export class EntityManager {
             });
             npcs.push(questGiver);
         }
+
+        return npcs;
+    }
+
+    /**
+     * Spawn key NPCs near a center point (continuous world)
+     */
+    spawnNPCsAround(center, map) {
+        const npcs = [];
+
+        const merchantPos = this.findNearestWalkable(map, { x: center.x - 3, y: center.y + 2 });
+        const merchant = new NPC(this.scene, map, merchantPos.x, merchantPos.y, {
+            id: 'merchant_1',
+            name: 'Comerciante Leo',
+            type: 'merchant',
+            color: 0x886644,
+            shopItems: ['healingPotion', 'manaPotion', 'basicSword', 'leatherArmor']
+        });
+        npcs.push(merchant);
+
+        const elderPos = this.findNearestWalkable(map, { x: center.x + 2, y: center.y - 3 });
+        const elder = new NPC(this.scene, map, elderPos.x, elderPos.y, {
+            id: 'elder_1',
+            name: 'Anciano Sabio',
+            type: 'villager',
+            startDialogueId: 'intro',
+            dialogueTree: {
+                'intro': {
+                    text: 'Saludos, joven aventurero. Veo que tienes el brillo de la determinacion en tus ojos. Buscas gloria o riquezas?',
+                    responses: [
+                        { text: 'Busco proteger a los debiles.', next: 'hero_path' },
+                        { text: 'Solo quiero oro.', next: 'mercenary_path' },
+                        { text: 'Solo pasaba por aqui.', next: 'casual_path' }
+                    ]
+                },
+                'hero_path': {
+                    text: 'Un corazon noble. Es justo lo que necesitamos. Los goblins han estado aterrorizando a los granjeros del norte.',
+                    next: 'mission_offer'
+                },
+                'mercenary_path': {
+                    text: 'Bueno, el oro es un buen motivador. Pagamos bien por cada cabeza de goblin que nos traigas.',
+                    next: 'mission_offer'
+                },
+                'casual_path': {
+                    text: 'Ah, entiendo. Pero ten cuidado, los caminos no son seguros ultimamente.',
+                    responses: [
+                        { text: 'Que peligros hay?', next: 'intro_danger' },
+                        { text: 'Me se cuidar solo. Adios.', next: 'close' }
+                    ]
+                },
+                'intro_danger': {
+                    text: 'Goblins, bandidos y criaturas peores. Si cambias de opinion, ven a hablar conmigo.',
+                    next: 'close'
+                },
+                'mission_offer': {
+                    text: 'Nos ayudarias a limpiar el bosque de estas criaturas? Necesitamos eliminar al menos 5 goblins.',
+                    responses: [
+                        {
+                            text: 'Cuenta conmigo!',
+                            action: () => {
+                                const questId = 'kill_goblins_1';
+                                console.log('Mision aceptada:', questId);
+                                elder.interactionIcon && elder.interactionIcon.setText('?');
+                            },
+                            next: 'mission_accepted'
+                        },
+                        { text: 'Ahora no puedo.', next: 'mission_rejected' }
+                    ]
+                },
+                'mission_accepted': {
+                    text: 'Excelente! Vuelve cuando hayas terminado. Que la suerte te acompanhe.',
+                    next: 'close'
+                },
+                'mission_rejected': {
+                    text: 'Entiendo. El bosque puede esperar, pero no por mucho tiempo.',
+                    next: 'close'
+                }
+            }
+        });
+        npcs.push(elder);
 
         return npcs;
     }

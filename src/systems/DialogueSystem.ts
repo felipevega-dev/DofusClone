@@ -13,6 +13,8 @@ export class DialogueSystem {
     currentDialogueNode: DialogueNode | null;
     isTreeNode: boolean;
     container: Phaser.GameObjects.Container | null;
+    boxWidth: number;
+    boxHeight: number;
     npcNameText: Phaser.GameObjects.Text;
     dialogueText: Phaser.GameObjects.Text;
     responsesContainer: Phaser.GameObjects.Container;
@@ -26,51 +28,56 @@ export class DialogueSystem {
         this.isTreeNode = false;
 
         this.container = null;
+        this.boxWidth = 0;
+        this.boxHeight = 0;
     }
 
     create(): void {
         const { width, height } = this.scene.scale;
 
-        this.container = this.scene.add.container(width / 2, height - 120);
+        this.container = this.scene.add.container(width / 2, 90);
         this.container.setDepth(3500);
+        this.container.setScrollFactor(0);
         this.container.setVisible(false);
 
         // Caja de diálogo
-        const boxWidth = 700;
-        const boxHeight = 150;
+        const boxWidth = 360;
+        const boxHeight = 120;
+        this.boxWidth = boxWidth;
+        this.boxHeight = boxHeight;
 
         const box = this.scene.add.graphics();
-        box.fillStyle(0x1a1a2e, 0.95);
+        box.fillStyle(0x171a22, 0.92);
         box.fillRoundedRect(-boxWidth / 2, -boxHeight / 2, boxWidth, boxHeight, 10);
-        box.lineStyle(3, 0x6a6a9a, 1);
+        box.lineStyle(2, 0xd2b673, 1);
         box.strokeRoundedRect(-boxWidth / 2, -boxHeight / 2, boxWidth, boxHeight, 10);
         this.container.add(box);
 
         // Nombre del NPC
         this.npcNameText = this.scene.add.text(-boxWidth / 2 + 20, -boxHeight / 2 + 10, '', {
-            fontSize: '16px',
+            fontSize: '14px',
             fontStyle: 'bold',
-            color: '#88ff88'
+            color: '#f4d38a'
         });
         this.container.add(this.npcNameText);
 
         // Texto del diálogo
-        this.dialogueText = this.scene.add.text(-boxWidth / 2 + 20, -boxHeight / 2 + 40, '', {
-            fontSize: '14px',
-            color: '#ffffff',
+        this.dialogueText = this.scene.add.text(-boxWidth / 2 + 20, -boxHeight / 2 + 34, '', {
+            fontSize: '12px',
+            color: '#e8e8e8',
             wordWrap: { width: boxWidth - 40 },
-            lineSpacing: 4
+            lineSpacing: 2
         });
         this.container.add(this.dialogueText);
 
         // Contenedor de respuestas
-        this.responsesContainer = this.scene.add.container(0, boxHeight / 2 - 30);
+        this.responsesContainer = this.scene.add.container(0, boxHeight / 2 - 18);
         this.container.add(this.responsesContainer);
 
         // Botón continuar (para diálogos sin respuestas, o next automático)
-        this.continueBtn = this.scene.add.text(boxWidth / 2 - 30, boxHeight / 2 - 25, '▶', {
-            fontSize: '20px',
-            color: '#888888'
+        this.continueBtn = this.scene.add.text(boxWidth / 2 - 22, boxHeight / 2 - 18, '▶', {
+            fontSize: '16px',
+            color: '#c9c9c9'
         }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
 
         this.continueBtn.on('pointerdown', () => this.handleContinue());
@@ -81,6 +88,28 @@ export class DialogueSystem {
         this.currentNPC = npc;
         this.currentDialogueNode = dialogue;
         this.isTreeNode = isTreeNode;
+
+        if (npc?.map && this.container) {
+            const { width, height } = this.scene.scale;
+            const camera = this.scene.cameras?.main;
+            const npcIso = npc.map.cartesianToIsometric(npc.gridX, npc.gridY);
+            const offsetY = 70;
+
+            const screenX = camera ? npcIso.x - camera.scrollX : npcIso.x;
+            const screenY = camera ? npcIso.y - camera.scrollY : npcIso.y;
+
+            let targetX = screenX;
+            let targetY = screenY - offsetY;
+
+            const halfW = (this.boxWidth || 360) / 2;
+            const halfH = (this.boxHeight || 90) / 2;
+            const pad = 10;
+
+            targetX = Math.max(pad + halfW, Math.min(width - pad - halfW, targetX));
+            targetY = Math.max(pad + halfH, Math.min(height - pad - halfH, targetY));
+
+            this.container.setPosition(targetX, targetY);
+        }
 
         this.npcNameText.setText(npc.name);
         this.dialogueText.setText(dialogue.text);

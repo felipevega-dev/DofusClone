@@ -106,6 +106,10 @@ export class CameraController {
     handleResize(gameSize) {
         const { width, height } = gameSize;
         this.camera.setViewport(0, 0, width, height);
+        if (this.scene.isContinuousWorld && this.scene.enableExplorationCameraFollow) {
+            this.scene.enableExplorationCameraFollow();
+            return;
+        }
         this.centerCameraOnMap();
     }
 }

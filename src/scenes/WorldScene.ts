@@ -50,6 +50,12 @@ export class WorldScene extends Phaser.Scene {
         this.map = null;
         this.worldMap = null;
         this.explorationMapData = null;
+        this.isContinuousWorld = true;
+        this.continuousWorldSize = 36;
+        this.continuousWorldSeed = 1337;
+        this.continuousWorldConfig = null;
+        this.continuousWorldDensityScale = 0.7;
+        this.explorationSpawn = null;
 
         // Entidades
         this.player = null;
@@ -108,6 +114,10 @@ export class WorldScene extends Phaser.Scene {
 
         // Sistema de mundo
         this.worldMap = new WorldMap(this);
+        if (this.isContinuousWorld) {
+            this.worldMap.currentX = 1;
+            this.worldMap.currentY = 1;
+        }
 
         // Initialize Components
         this.backgroundManager = new BackgroundManager(this);
@@ -123,11 +133,13 @@ export class WorldScene extends Phaser.Scene {
         const bgConfig = currentZone.config ? currentZone.config.background : { top: 0x87CEEB, bottom: 0xE0F7FA };
         this.backgroundManager.init(bgConfig);
 
-        // Mapa de exploración
+        // Mapa de exploracion
         this.createExplorationMap();
 
         // Jugador
-        this.player = this.entityManager.createPlayer({ x: 6, y: 6 });
+        const spawn = this.getExplorationSpawn();
+        this.player = this.entityManager.createPlayer(spawn);
+        this.enableExplorationCameraFollow();
 
         // Sistemas
         this.pathfinding = new Pathfinding(this.map);
@@ -146,11 +158,11 @@ export class WorldScene extends Phaser.Scene {
         this.shopSystem = new ShopSystem(this);
         this.shopSystem.create();
 
-        // Grupos de enemigos
-        this.enemyGroups = this.entityManager.spawnEnemyGroupsForZone(currentZone, this.map);
-
-        // NPCs
-        this.npcs = this.entityManager.spawnNPCsForZone(this.worldMap.currentX, this.worldMap.currentY, this.map);
+        // Grupos de enemigos y NPCs
+        if (!this.isContinuousWorld) {
+            this.enemyGroups = this.entityManager.spawnEnemyGroupsForZone(currentZone, this.map);
+            this.npcs = this.entityManager.spawnNPCsForZone(this.worldMap.currentX, this.worldMap.currentY, this.map);
+        }
 
         // Entidades
         this.entities = [this.player];
@@ -187,8 +199,10 @@ export class WorldScene extends Phaser.Scene {
         this.scene.moveAbove('GameHUD', 'CombatUI'); // Combat UI on top
 
         // Mini-mapa (Bottom-Right)
-        this.worldMap.createMiniMap(this.scale.width - 85, this.scale.height - 85);
-        this.worldMap.showZoneName();
+        if (!this.isContinuousWorld) {
+            this.worldMap.createMiniMap(this.scale.width - 85, this.scale.height - 85);
+            this.worldMap.showZoneName();
+        }
 
         // Eventos
         this.setupEvents();
@@ -196,8 +210,10 @@ export class WorldScene extends Phaser.Scene {
         // Resize event
         this.scale.on('resize', this.handleResize, this);
 
-        // Configuración de cámara
-        this.cameraController.centerCameraOnMap();
+        // Configuracion de camara
+        if (!this.isContinuousWorld) {
+            this.cameraController.centerCameraOnMap();
+        }
 
         // Textos de estado
         this.stateText = this.add.text(this.scale.width / 2, 80, '', {
@@ -321,21 +337,51 @@ export class WorldScene extends Phaser.Scene {
             this.portalSystem.clearPortals();
         }
 
-        // Nuevo mapa
-        this.map = new IsometricMap(this, 12, 12, zone.config);
-        this.map.drawGrid();
+        if (this.isContinuousWorld) {
+            const worldConfig = this.getContinuousWorldConfig();
+            const poiCenters = worldConfig.poiCenters || [];
 
-        // Actualizar fondo según la zona
-        if (zone.config && zone.config.background) {
-            this.backgroundManager.updateBackground(zone.config.background);
+            this.map = new IsometricMap(this, this.continuousWorldSize, this.continuousWorldSize, {
+                tileStyleProvider: worldConfig.tileStyleProvider
+            });
+            this.map.drawGrid();
+
+            const spawn = this.getExplorationSpawn();
+            this.explorationSpawn = spawn;
+            const densityScale = this.continuousWorldDensityScale ?? 0.7;
+            this.map.generateProceduralObstacles({
+                density: 0.05 * densityScale,
+                avoidPositions: [spawn, ...poiCenters],
+                avoidRadius: 4,
+                resolver: worldConfig.obstacleResolver
+            });
+
+            this.placePoiFeatures(poiCenters);
+
+            const styleAtSpawn = worldConfig.tileStyleProvider(spawn.x, spawn.y);
+            if (styleAtSpawn.background) {
+                this.backgroundManager.updateBackground(styleAtSpawn.background);
+            }
+
+            this.enemyGroups = this.entityManager.spawnEnemyGroupsAround(spawn, zone, this.map, 10);
+            this.npcs = this.entityManager.spawnNPCsAround(spawn, this.map);
+        } else {
+            // Nuevo mapa
+            this.map = new IsometricMap(this, 12, 12, zone.config);
+            this.map.drawGrid();
+
+            // Actualizar fondo segun la zona
+            if (zone.config && zone.config.background) {
+                this.backgroundManager.updateBackground(zone.config.background);
+            }
+
+            // Obstaculos
+            const excludePositions = [{ x: 6, y: 6 }];
+            this.map.generateRandomObstacles(zone.obstacleCount, excludePositions);
+
+            // Crear portales en los bordes
+            this.portalSystem.createPortalTiles();
         }
-
-        // Obstáculos
-        const excludePositions = [{ x: 6, y: 6 }];
-        this.map.generateRandomObstacles(zone.obstacleCount, excludePositions);
-
-        // Crear portales en los bordes
-        this.portalSystem.createPortalTiles();
 
         // Actualizar sistemas
         if (this.pathfinding) {
@@ -347,8 +393,307 @@ export class WorldScene extends Phaser.Scene {
 
         // Re-centrar si ya estamos inicializados
         if (this.cameras && this.cameras.main) {
-            this.cameraController.centerCameraOnMap();
+            if (this.isContinuousWorld) {
+                this.enableExplorationCameraFollow();
+            } else {
+                this.cameraController.centerCameraOnMap();
+            }
         }
+    }
+
+    placePoiFeatures(poiCenters: Array<{ x: number; y: number; type: 'village' | 'ruins' | 'camp' }>): void {
+        if (!this.map || poiCenters.length === 0) return;
+
+        for (const poi of poiCenters) {
+            if (poi.type === 'village') {
+                const ring = [
+                    { x: -2, y: 0, type: 'tree' },
+                    { x: 2, y: 0, type: 'tree' },
+                    { x: 0, y: -2, type: 'bush' },
+                    { x: 0, y: 2, type: 'bush' },
+                    { x: -2, y: -2, type: 'tree' },
+                    { x: 2, y: 2, type: 'tree' }
+                ];
+
+                for (const item of ring) {
+                    this.map.clearObstacleAt(poi.x + item.x, poi.y + item.y);
+                    this.map.addObstacle(poi.x + item.x, poi.y + item.y, item.type);
+                }
+
+                this.map.clearObstacleAt(poi.x - 1, poi.y + 1);
+                this.map.addObstacle(poi.x - 1, poi.y + 1, 'rock');
+                this.map.clearObstacleAt(poi.x + 1, poi.y - 1);
+                this.map.addObstacle(poi.x + 1, poi.y - 1, 'rock');
+            }
+
+            if (poi.type === 'ruins') {
+                const ruins = [
+                    { x: 1, y: -1, type: 'ruin_pillar' },
+                    { x: -1, y: 1, type: 'ruin_pillar' },
+                    { x: -2, y: 1, type: 'rock' },
+                    { x: 2, y: 0, type: 'dead_tree' },
+                    { x: -2, y: 0, type: 'rock' }
+                ];
+                for (const item of ruins) {
+                    this.map.clearObstacleAt(poi.x + item.x, poi.y + item.y);
+                    this.map.addObstacle(poi.x + item.x, poi.y + item.y, item.type);
+                }
+            }
+
+            if (poi.type === 'camp') {
+                const camp = [
+                    { x: -1, y: 0, type: 'rock' },
+                    { x: 1, y: 0, type: 'rock' },
+                    { x: 0, y: -1, type: 'pine_tree' },
+                    { x: 0, y: 1, type: 'pine_tree' },
+                    { x: 2, y: 1, type: 'bush' }
+                ];
+                for (const item of camp) {
+                    this.map.clearObstacleAt(poi.x + item.x, poi.y + item.y);
+                    this.map.addObstacle(poi.x + item.x, poi.y + item.y, item.type);
+                }
+            }
+        }
+    }
+
+    getExplorationSpawn(): { x: number; y: number } {
+        if (this.isContinuousWorld && this.map) {
+            return this.map.getCenterTile();
+        }
+        return { x: 6, y: 6 };
+    }
+
+    enableExplorationCameraFollow(): void {
+        if (!this.isContinuousWorld || !this.player || !this.player.graphics) return;
+        const camera = this.cameras.main;
+        camera.startFollow(this.player.graphics, true, 0.12, 0.12);
+        camera.setZoom(1.5);
+    }
+
+    getContinuousWorldConfig(): {
+        tileStyleProvider: (gridX: number, gridY: number) => any;
+        obstacleResolver: (gridX: number, gridY: number, style: any, rand: number) => string | null;
+        poiCenters: Array<{ x: number; y: number; type: 'village' | 'ruins' | 'camp' }>;
+    } {
+        if (this.continuousWorldConfig) return this.continuousWorldConfig;
+
+        const seed = this.continuousWorldSeed;
+        const biomeSize = 10;
+
+        const hash = (x: number, y: number, salt: number = 0): number => {
+            let n = x * 374761393 + y * 668265263 + salt * 1013904223 + seed;
+            n = (n ^ (n >> 13)) >>> 0;
+            n = (n * 1274126177) >>> 0;
+            n = (n ^ (n >> 16)) >>> 0;
+            return n / 4294967295;
+        };
+
+        const worldSize = this.continuousWorldSize;
+        const center = Math.floor(worldSize / 2);
+
+        const biomes = [
+            {
+                name: 'Pradera',
+                tileColors: { main: 0x5a7f45, alt: 0x4e703c, stroke: 0x2f3f22, detail: 0x6c8f52 },
+                cliffColors: { dark: 0x3b352c, light: 0x4b4236 },
+                decorationDensity: 0.35,
+                obstacleDensity: 0.08,
+                obstacles: ['tree', 'bush', 'flower', 'rock'],
+                background: { top: 0x8fc9ff, bottom: 0xdff3ff }
+            },
+            {
+                name: 'Bosque',
+                tileColors: { main: 0x2f4b2f, alt: 0x264026, stroke: 0x1b2e1b, detail: 0x3a5f3a },
+                cliffColors: { dark: 0x2b2a1f, light: 0x3b3a2a },
+                decorationDensity: 0.5,
+                obstacleDensity: 0.12,
+                obstacles: ['pine_tree', 'tree', 'bush', 'rock'],
+                background: { top: 0x4fa37b, bottom: 0x9ed6b1 }
+            },
+            {
+                name: 'Montana',
+                tileColors: { main: 0x6c5b4b, alt: 0x5b4b3c, stroke: 0x3d3126, detail: 0x7a6a58 },
+                cliffColors: { dark: 0x3b2a1e, light: 0x4b3a2b },
+                decorationDensity: 0.18,
+                obstacleDensity: 0.1,
+                obstacles: ['rock_large', 'rock', 'pine_tree'],
+                background: { top: 0xb0b8c4, bottom: 0xd6dce5 }
+            },
+            {
+                name: 'Pantano',
+                tileColors: { main: 0x3b4a35, alt: 0x2f3d2a, stroke: 0x202a1e, detail: 0x4b5b44 },
+                cliffColors: { dark: 0x1f2a1f, light: 0x2b3a2b },
+                decorationDensity: 0.4,
+                obstacleDensity: 0.11,
+                obstacles: ['dead_tree', 'water_pool', 'rock'],
+                background: { top: 0x6b7c6f, bottom: 0xa4b5a6 }
+            }
+        ];
+
+        const poiCenters: Array<{ x: number; y: number; type: 'village' | 'ruins' | 'camp' }> = [];
+        const poiTypes: Array<'village' | 'ruins' | 'camp'> = ['village', 'ruins', 'camp'];
+
+        for (let i = 0; i < poiTypes.length; i++) {
+            const baseX = Math.floor(hash(i + 5, seed, 31) * (worldSize - 10)) + 5;
+            const baseY = Math.floor(hash(i + 9, seed, 47) * (worldSize - 10)) + 5;
+            let x = baseX;
+            let y = baseY;
+
+            const tooClose = poiCenters.some(p => Math.abs(p.x - x) + Math.abs(p.y - y) < 10);
+            if (tooClose) {
+                x = (x + 7) % (worldSize - 6) + 3;
+                y = (y + 11) % (worldSize - 6) + 3;
+            }
+
+            poiCenters.push({ x, y, type: poiTypes[i] });
+        }
+
+        const riverY = (x: number): number => {
+            const base = Math.floor(worldSize * 0.35);
+            const wobble1 = Math.sin((x + seed) * 0.28) * 4;
+            const wobble2 = Math.sin((x + seed * 2) * 0.11) * 2;
+            return base + wobble1 + wobble2;
+        };
+
+        const bridgeXs = [
+            Math.floor(worldSize * 0.3),
+            Math.floor(worldSize * 0.65)
+        ];
+
+        const bridgePoints = bridgeXs.map(x => ({
+            x,
+            y: Math.round(riverY(x))
+        }));
+
+        const baseRoadPoints = [
+            { x: center, y: center },
+            bridgePoints[0],
+            poiCenters[0],
+            bridgePoints[1],
+            poiCenters[1],
+            poiCenters[2]
+        ];
+
+        const clampPoint = (point: { x: number; y: number }) => ({
+            x: Math.max(2, Math.min(worldSize - 3, point.x)),
+            y: Math.max(2, Math.min(worldSize - 3, point.y))
+        });
+
+        const makeWiggle = (a: { x: number; y: number }, b: { x: number; y: number }, salt: number) => {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const perpX = -dy / len;
+            const perpY = dx / len;
+            const offset = (hash(a.x, b.y, salt) - 0.5) * 8;
+            const mid = {
+                x: Math.round((a.x + b.x) / 2 + perpX * offset),
+                y: Math.round((a.y + b.y) / 2 + perpY * offset)
+            };
+            return clampPoint(mid);
+        };
+
+        const roadPoints: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i < baseRoadPoints.length - 1; i++) {
+            const a = clampPoint(baseRoadPoints[i]);
+            const b = clampPoint(baseRoadPoints[i + 1]);
+            const mid = makeWiggle(a, b, 61 + i * 7);
+            if (i === 0) roadPoints.push(a);
+            roadPoints.push(mid, b);
+        }
+
+        const roadSegments = roadPoints.slice(0, -1).map((point, index) => ({
+            a: point,
+            b: roadPoints[index + 1]
+        }));
+
+        const distToSegment = (x: number, y: number, ax: number, ay: number, bx: number, by: number): number => {
+            const vx = bx - ax;
+            const vy = by - ay;
+            const wx = x - ax;
+            const wy = y - ay;
+            const c1 = vx * wx + vy * wy;
+            if (c1 <= 0) return Math.hypot(x - ax, y - ay);
+            const c2 = vx * vx + vy * vy;
+            if (c2 <= c1) return Math.hypot(x - bx, y - by);
+            const t = c1 / c2;
+            const px = ax + t * vx;
+            const py = ay + t * vy;
+            return Math.hypot(x - px, y - py);
+        };
+
+        const roadDistance = (gridX: number, gridY: number): number => {
+            let best = Infinity;
+            for (const segment of roadSegments) {
+                const dist = distToSegment(gridX, gridY, segment.a.x, segment.a.y, segment.b.x, segment.b.y);
+                if (dist < best) best = dist;
+            }
+            return best;
+        };
+
+        const densityScale = this.continuousWorldDensityScale ?? 0.7;
+
+        const tileStyleProvider = (gridX: number, gridY: number) => {
+            const bx = Math.floor(gridX / biomeSize);
+            const by = Math.floor(gridY / biomeSize);
+            const pick = hash(bx, by, 3);
+            const biome = biomes[Math.floor(pick * biomes.length)] || biomes[0];
+            const jitter = (hash(gridX, gridY, 7) - 0.5) * 0.1;
+            const decorationDensity = Math.max(0.05, Math.min(0.6, (biome.decorationDensity + jitter) * densityScale));
+            const obstacleDensity = (biome.obstacleDensity ?? 0.08) * densityScale;
+
+            const roadNear = roadDistance(gridX, gridY) <= 1.1;
+            const riverCenter = riverY(gridX);
+            const riverNear = Math.abs(gridY - riverCenter) <= 1.2;
+            const bridgeNear = riverNear && bridgeXs.some(bx => Math.abs(gridX - bx) <= 1.5) && roadNear;
+
+            if (bridgeNear) {
+                return {
+                    ...biome,
+                    decorationDensity: Math.max(0.04, decorationDensity - 0.2),
+                    obstacleDensity: Math.max(0.01, obstacleDensity - 0.07),
+                    overlay: { type: 'bridge', color: 0x9b7b4b, alpha: 0.85 }
+                };
+            }
+
+            if (riverNear) {
+                return {
+                    ...biome,
+                    decorationDensity: Math.max(0.04, decorationDensity - 0.15),
+                    obstacleDensity: Math.max(0.02, obstacleDensity - 0.06),
+                    overlay: { type: 'river', color: 0x4fa3d9, alpha: 0.75 }
+                };
+            }
+
+            if (roadNear) {
+                return {
+                    ...biome,
+                    decorationDensity: Math.max(0.05, decorationDensity - 0.2),
+                    obstacleDensity: Math.max(0.02, obstacleDensity - 0.07),
+                    overlay: { type: 'road', color: 0xc6b48a, alpha: 0.7 }
+                };
+            }
+
+            return {
+                ...biome,
+                decorationDensity,
+                obstacleDensity
+            };
+        };
+
+        const obstacleResolver = (gridX: number, gridY: number, style: any, rand: number): string | null => {
+            if (!style.obstacles || style.obstacles.length === 0) return null;
+            if (style.overlay && (style.overlay.type === 'road' || style.overlay.type === 'bridge')) return null;
+            if (style.overlay && style.overlay.type === 'river') {
+                return rand < 0.08 ? 'water_pool' : null;
+            }
+            if (rand < 0.02 && style.obstacles.includes('rock_large')) return 'rock_large';
+            const idx = Math.floor(hash(gridX, gridY, 13) * style.obstacles.length);
+            return style.obstacles[idx];
+        };
+
+        this.continuousWorldConfig = { tileStyleProvider, obstacleResolver, poiCenters };
+        return this.continuousWorldConfig;
     }
 
 
@@ -755,6 +1100,12 @@ export class WorldScene extends Phaser.Scene {
         const hud = this.scene.get('GameHUD') as any;
         if (!hud) return false;
 
-        return (hud.inventory?.isVisible || hud.statsPanel?.isVisible || hud.spellBook?.isVisible);
+        return (
+            hud.inventory?.isVisible ||
+            hud.statsPanel?.isVisible ||
+            hud.spellBook?.isVisible ||
+            this.dialogueSystem?.isVisible ||
+            this.shopSystem?.isVisible
+        );
     }
 }

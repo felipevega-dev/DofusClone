@@ -3,11 +3,23 @@
  * Maneja la grilla, conversión de coordenadas, obstáculos y renderizado de tiles
  */
 
+interface TileStyle {
+    tileColors: { main: number; alt: number; stroke: number; detail?: number };
+    cliffColors: { dark: number; light: number };
+    decorationDensity: number;
+    obstacles?: string[];
+    obstacleDensity?: number;
+    background?: { top: number; bottom: number };
+    overlay?: { type: 'road' | 'river' | 'bridge'; color: number; alpha?: number };
+}
+
 export class IsometricMap {
     scene: any;
     gridWidth: number;
     gridHeight: number;
     zoneConfig: any;
+    tileStyleProvider: ((gridX: number, gridY: number) => TileStyle) | null;
+    useBatchTiles: boolean;
     tileWidth: number;
     tileHeight: number;
     offsetX: number;
@@ -15,6 +27,7 @@ export class IsometricMap {
     walkableMatrix: number[][];
     tilesContainer: any;
     tiles: any[];
+    tileBatchGraphics: any;
     obstacles: any[];
 
     constructor(scene: any, gridWidth: number = 10, gridHeight: number = 10, zoneConfig: any = null) {
@@ -22,6 +35,8 @@ export class IsometricMap {
         this.gridWidth = gridWidth;
         this.gridHeight = gridHeight;
         this.zoneConfig = zoneConfig;
+        this.tileStyleProvider = zoneConfig?.tileStyleProvider || null;
+        this.useBatchTiles = gridWidth * gridHeight >= 400;
 
         // Dimensiones de cada tile isométrico (ratio 2:1)
         this.tileWidth = 64;
@@ -41,10 +56,39 @@ export class IsometricMap {
         // Array para guardar referencias a los tiles
         this.tiles = [];
 
+        // Graphics batch (para mapas grandes)
+        this.tileBatchGraphics = null;
+
         // Array de obstáculos visuales
         this.obstacles = [];
 
         this.initWalkableMatrix();
+    }
+
+    private getTileStyle(gridX: number, gridY: number): TileStyle {
+        if (this.tileStyleProvider) return this.tileStyleProvider(gridX, gridY);
+        if (this.zoneConfig?.tileStyleProvider) return this.zoneConfig.tileStyleProvider(gridX, gridY);
+
+        return this.zoneConfig || {
+            tileColors: { main: 0x3d5a3d, alt: 0x4a6b4a, stroke: 0x2d4a2d },
+            cliffColors: { dark: 0x4a4a5a, light: 0x5a5a6a },
+            decorationDensity: 0.2
+        };
+    }
+
+    private getTileRandom(gridX: number, gridY: number, salt: number = 0): number {
+        let n = gridX * 374761393 + gridY * 668265263 + salt * 1013904223;
+        n = (n ^ (n >> 13)) >>> 0;
+        n = (n * 1274126177) >>> 0;
+        n = (n ^ (n >> 16)) >>> 0;
+        return n / 4294967295;
+    }
+
+    private shiftColor(hex: number, amount: number): number {
+        const r = Math.max(0, Math.min(255, ((hex >> 16) & 255) + Math.round(255 * amount)));
+        const g = Math.max(0, Math.min(255, ((hex >> 8) & 255) + Math.round(255 * amount)));
+        const b = Math.max(0, Math.min(255, (hex & 255) + Math.round(255 * amount)));
+        return (r << 16) | (g << 8) | b;
     }
 
     /**
@@ -114,6 +158,23 @@ export class IsometricMap {
      * Dibuja la grilla isométrica completa
      */
     drawGrid(): void {
+        if (this.useBatchTiles) {
+            if (this.tileBatchGraphics) {
+                this.tileBatchGraphics.destroy();
+            }
+            this.tileBatchGraphics = this.scene.add.graphics();
+            this.tileBatchGraphics.setDepth(0);
+            this.tilesContainer.add(this.tileBatchGraphics);
+
+            for (let y = 0; y < this.gridHeight; y++) {
+                for (let x = 0; x < this.gridWidth; x++) {
+                    this.drawTileToGraphics(this.tileBatchGraphics, x, y, false);
+                }
+            }
+
+            return;
+        }
+
         for (let y = 0; y < this.gridHeight; y++) {
             for (let x = 0; x < this.gridWidth; x++) {
                 this.drawTile(x, y);
@@ -125,30 +186,37 @@ export class IsometricMap {
      * Dibuja un tile individual como rombo con profundidad (efecto isla flotante)
      */
     drawTile(gridX: number, gridY: number): void {
+        const graphics = this.scene.add.graphics();
+        this.drawTileToGraphics(graphics, gridX, gridY, true);
+        this.tilesContainer.add(graphics);
+    }
+
+    private drawTileToGraphics(graphics: any, gridX: number, gridY: number, trackTile: boolean): void {
         const { x: isoX, y: isoY } = this.cartesianToIsometric(gridX, gridY);
 
-        const graphics = this.scene.add.graphics();
-
-        // Configuración de colores desde la zona o por defecto
-        const colors = this.zoneConfig ? this.zoneConfig.tileColors : { main: 0x3d5a3d, alt: 0x4a6b4a, stroke: 0x2d4a2d };
-        const cliffColors = this.zoneConfig ? this.zoneConfig.cliffColors : { dark: 0x4a4a5a, light: 0x5a5a6a };
-
-        // Variación aleatoria suave para romper uniformidad
-        const noise = (Math.random() - 0.5) * 0.05;
-        // Aplicar tint
-        // Helper simple para ajustar brillo (no perfecto pero funcional para HEX)
-        // Nota: Mejor dejamos el noise visual para detalles o texturas overlay si fuera posible.
-        // Simularemos variación alternando main/alt y a veces un tercero calculado.
+        // Configuracion de colores desde la zona o por defecto
+        const style = this.getTileStyle(gridX, gridY);
+        const colors = style.tileColors;
+        const cliffColors = style.cliffColors;
 
         const isEven = (gridX + gridY) % 2 === 0;
         let fillColor = isEven ? colors.main : colors.alt;
 
-        // Randomly slightly alter color for some tiles if not generic checkerboard
-        if (Math.random() > 0.8) {
-            // fillColor = Phaser.Display.Color.IntegerToColor(fillColor).brighten(5).color; // Requires Phaser color obj, keeping simple
+        const variant = this.getTileRandom(gridX, gridY, 3);
+        if (variant > 0.82) {
+            fillColor = this.shiftColor(fillColor, 0.06);
+        } else if (variant < 0.18) {
+            fillColor = this.shiftColor(fillColor, -0.08);
         }
 
-        const strokeColor = colors.stroke;
+        let strokeColor = colors.stroke;
+
+        const isRiver = style.overlay?.type === 'river';
+        if (isRiver) {
+            fillColor = style.overlay?.color ?? 0x4fa3d9;
+            strokeColor = this.shiftColor(fillColor, -0.25);
+            this.setBlocked(gridX, gridY);
+        }
 
         // Configuración de profundidad (roca/tierra)
         const depth = 20;
@@ -177,7 +245,11 @@ export class IsometricMap {
 
         // 2. DIBUJAR LA SUPERFICIE
         graphics.fillStyle(fillColor, 1);
-        graphics.lineStyle(1, strokeColor, 0.8);
+        if (isRiver) {
+            graphics.lineStyle(0);
+        } else {
+            graphics.lineStyle(1, strokeColor, 0.8);
+        }
 
         graphics.beginPath();
         graphics.moveTo(isoX, isoY - this.tileHeight / 2); // Arriba
@@ -186,34 +258,52 @@ export class IsometricMap {
         graphics.lineTo(isoX - this.tileWidth / 2, isoY); // Izquierda
         graphics.closePath();
         graphics.fillPath();
-        graphics.strokePath();
-
-        // 3. DECORACIONES (Hierba, piedras pequeñas)
-        if (this.zoneConfig && Math.random() < this.zoneConfig.decorationDensity) {
-            this.drawDecoration(graphics, isoX, isoY);
+        if (!isRiver) {
+            graphics.strokePath();
         }
 
-        this.tiles.push({
-            graphics,
-            gridX,
-            gridY,
-            isoX,
-            isoY
-        });
+        // 2.1 Overlay simple (caminos/rios)
+        if (style.overlay && !isRiver) {
+            const overlayAlpha = style.overlay.alpha ?? 0.7;
+            const insetW = this.tileWidth * 0.35;
+            const insetH = this.tileHeight * 0.35;
 
-        this.tilesContainer.add(graphics);
-        graphics.setDepth(isoY);
+            graphics.fillStyle(style.overlay.color, overlayAlpha);
+            graphics.beginPath();
+            graphics.moveTo(isoX, isoY - insetH);
+            graphics.lineTo(isoX + insetW, isoY);
+            graphics.lineTo(isoX, isoY + insetH);
+            graphics.lineTo(isoX - insetW, isoY);
+            graphics.closePath();
+            graphics.fillPath();
+        }
+
+        // 3. DECORACIONES (Hierba, piedras pequenas)
+        if (!isRiver && style && this.getTileRandom(gridX, gridY, 7) < style.decorationDensity) {
+            this.drawDecoration(graphics, isoX, isoY, style, gridX, gridY);
+        }
+
+        if (trackTile) {
+            this.tiles.push({
+                graphics,
+                gridX,
+                gridY,
+                isoX,
+                isoY
+            });
+            graphics.setDepth(isoY);
+        }
     }
 
-    drawDecoration(graphics: any, isoX: number, isoY: number): void {
-        const type = Math.random();
+    drawDecoration(graphics: any, isoX: number, isoY: number, style: TileStyle, gridX: number, gridY: number): void {
+        const type = this.getTileRandom(gridX, gridY, 11);
         // Hierba
         if (type < 0.6) {
             graphics.lineStyle(0);
             graphics.fillStyle(0x000000, 0.2); // Sombra
             graphics.fillEllipse(isoX, isoY + 2, 8, 4);
 
-            graphics.fillStyle(this.zoneConfig.tileColors.stroke, 1); // Color hierba oscuro
+            graphics.fillStyle(style.tileColors.stroke, 1); // Color hierba oscuro
             // Dibujar 2-3 briznas
             graphics.beginPath();
             graphics.moveTo(isoX - 2, isoY); graphics.lineTo(isoX - 3, isoY - 6); graphics.lineTo(isoX - 1, isoY);
@@ -222,7 +312,7 @@ export class IsometricMap {
             graphics.fillPath();
         }
         // Flor (si aplica)
-        else if (type < 0.7 && this.zoneConfig.obstacles.includes('flower')) {
+        else if (type < 0.7 && style.obstacles && style.obstacles.includes('flower')) {
             graphics.fillStyle(0xffaabb, 1);
             graphics.fillCircle(isoX, isoY - 4, 3);
             graphics.fillStyle(0xffff00, 1);
@@ -235,6 +325,63 @@ export class IsometricMap {
         }
     }
 
+    generateProceduralObstacles(options: {
+        density?: number;
+        avoidPositions?: Array<{ x: number; y: number }>;
+        avoidRadius?: number;
+        resolver?: (gridX: number, gridY: number, style: TileStyle, rand: number) => string | null;
+    } = {}): Array<{ x: number; y: number; type: string }> {
+        const density = options.density ?? 0.06;
+        const avoidPositions = options.avoidPositions || [];
+        const avoidRadius = options.avoidRadius ?? 3;
+        const obstacles: Array<{ x: number; y: number; type: string }> = [];
+
+        for (let y = 0; y < this.gridHeight; y++) {
+            for (let x = 0; x < this.gridWidth; x++) {
+                if (!this.isWalkable(x, y)) continue;
+
+                const nearAvoid = avoidPositions.some(pos => {
+                    const dx = pos.x - x;
+                    const dy = pos.y - y;
+                    return Math.abs(dx) <= avoidRadius && Math.abs(dy) <= avoidRadius;
+                });
+                if (nearAvoid) continue;
+
+                const style = this.getTileStyle(x, y);
+                if (style.overlay && (style.overlay.type === 'road' || style.overlay.type === 'bridge')) {
+                    continue;
+                }
+                const localDensity = style.obstacleDensity ?? density;
+                const rand = this.getTileRandom(x, y, 19);
+                if (rand > localDensity) continue;
+
+                let type: string | null = null;
+                if (options.resolver) {
+                    type = options.resolver(x, y, style, rand);
+                }
+
+                if (!type && style.obstacles && style.obstacles.length > 0) {
+                    const idx = Math.floor(this.getTileRandom(x, y, 23) * style.obstacles.length);
+                    type = style.obstacles[idx];
+                }
+
+                if (type) {
+                    obstacles.push({ x, y, type });
+                }
+            }
+        }
+
+        this.addObstacles(obstacles);
+        return obstacles;
+    }
+
+    getCenterTile(): { x: number; y: number } {
+        return {
+            x: Math.floor(this.gridWidth / 2),
+            y: Math.floor(this.gridHeight / 2)
+        };
+    }
+
     /**
      * Añade obstáculos al mapa (rocas, árboles)
      */
@@ -244,11 +391,25 @@ export class IsometricMap {
         }
     }
 
+    clearObstacleAt(gridX: number, gridY: number): void {
+        const index = this.obstacles.findIndex(obs => obs.gridX === gridX && obs.gridY === gridY);
+        if (index === -1) return;
+        const obstacle = this.obstacles[index];
+        if (obstacle.graphics) obstacle.graphics.destroy();
+        this.obstacles.splice(index, 1);
+        if (this.isInBounds(gridX, gridY)) {
+            this.walkableMatrix[gridY][gridX] = 1;
+        }
+    }
+
     /**
      * Añade un obstáculo individual
      */
     addObstacle(gridX: number, gridY: number, type: string = 'rock'): void {
         if (!this.isInBounds(gridX, gridY)) return;
+
+        const overlayType = this.getTileStyle(gridX, gridY).overlay?.type;
+        if (overlayType === 'road' || overlayType === 'bridge' || overlayType === 'river') return;
 
         // Marcar como no caminable
         this.setBlocked(gridX, gridY);
@@ -471,6 +632,11 @@ export class IsometricMap {
      * Limpia los recursos del mapa
      */
     destroy(): void {
+        if (this.tileBatchGraphics) {
+            this.tileBatchGraphics.destroy();
+            this.tileBatchGraphics = null;
+        }
+
         if (this.tilesContainer) {
             this.tilesContainer.destroy();
         }

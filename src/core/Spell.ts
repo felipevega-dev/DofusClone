@@ -133,12 +133,13 @@ export class Spell {
         const baseDamage = this.getBaseDamageForLevel(level);
         if (baseDamage === 0) return 0;
         const damage = Math.floor(baseDamage * (1 + statBonus / 100));
+        const fixedDamage = chars.fixedDamage || 0;
 
         // Añadir variación aleatoria (±10%)
         const variance = 0.1;
         const randomFactor = 1 + (Math.random() * 2 - 1) * variance;
 
-        return Math.floor(damage * randomFactor);
+        return Math.floor(damage * randomFactor) + fixedDamage;
     }
 
     /**
@@ -413,7 +414,15 @@ export class SpellManager {
 
                 // Aplicar efectos especiales
                 for (const effect of spell.effects) {
-                    this.applyEffect(effect, caster, target);
+                    this.applyEffect(effect, caster, target, entities);
+                }
+            } else if (spell.effects.length > 0) {
+                // Aplicar efectos que pueden apuntar a celdas vacías
+                const cellTarget = { gridX: cell.x, gridY: cell.y, isCellTarget: true };
+                for (const effect of spell.effects) {
+                    if (this.isCellEffect(effect.type)) {
+                        this.applyEffect(effect, caster, cellTarget, entities);
+                    }
                 }
             }
         }
@@ -546,19 +555,22 @@ export class SpellManager {
     /**
      * Aplica efectos especiales (push, buff, swap, summon, etc.)
      */
-    applyEffect(effect: SpellEffect, caster: any, target: any): void {
+    applyEffect(effect: SpellEffect, caster: any, target: any, entities: any[] = []): void {
         switch (effect.type) {
             case 'push':
-                this.applyPush(caster, target, effect.distance);
+                if (!target?.isCellTarget) this.applyPush(caster, target, effect.distance);
                 break;
             case 'buff':
-                this.applyBuff(target, effect);
+                if (!target?.isCellTarget) this.applyBuff(target, effect);
                 break;
             case 'swap':
-                this.applySwap(caster, target);
+                if (!target?.isCellTarget) this.applySwap(caster, target);
+                break;
+            case 'teleport':
+                this.applyTeleport(caster, target, entities);
                 break;
             case 'summon':
-                this.applySummon(caster, target, effect);
+                this.applySummon(caster, target, effect, entities);
                 break;
         }
     }
@@ -631,13 +643,13 @@ export class SpellManager {
     /**
      * Crea una invocación (Jalató)
      */
-    applySummon(caster: any, target: any, effect: SpellEffect): void {
+    applySummon(caster: any, target: any, effect: SpellEffect, entities: any[] = []): void {
         // La posición del target es donde se invoca (celda vacía)
         const summonX = target?.gridX ?? caster.gridX + 1;
         const summonY = target?.gridY ?? caster.gridY;
 
         // Verificar que la celda esté vacía
-        if (!this.map.isWalkable(summonX, summonY)) {
+        if (!this.map.isWalkable(summonX, summonY) || this.isCellOccupied(summonX, summonY, entities)) {
             console.log('[SpellManager] No se puede invocar: celda ocupada');
             return;
         }
@@ -677,7 +689,11 @@ export class SpellManager {
 
         if (distance > 0) {
             console.log(`[SpellManager] Empujando a (${newX}, ${newY})`);
-            target.moveTo([{ x: newX, y: newY }]);
+            if (typeof target.forceMoveTo === 'function') {
+                target.forceMoveTo([{ x: newX, y: newY }]);
+            } else {
+                target.moveTo([{ x: newX, y: newY }]);
+            }
         }
     }
 
@@ -692,5 +708,45 @@ export class SpellManager {
         if (target.stats.characteristics[effect.stat] !== undefined) {
             target.stats.characteristics[effect.stat] += effect.amount;
         }
+    }
+
+    /**
+     * Teleporta al lanzador a una celda vacia
+     */
+    applyTeleport(caster: any, target: any, entities: any[] = []): void {
+        if (!target) return;
+
+        const targetX = target.gridX;
+        const targetY = target.gridY;
+
+        if (!this.map.isInBounds(targetX, targetY)) {
+            console.log('[SpellManager] Teleport fallido: fuera de mapa');
+            return;
+        }
+
+        if (!this.map.isWalkable(targetX, targetY) || this.isCellOccupied(targetX, targetY, entities, caster)) {
+            console.log('[SpellManager] Teleport fallido: celda ocupada');
+            return;
+        }
+
+        caster.gridX = targetX;
+        caster.gridY = targetY;
+        if (typeof caster.updateVisualPosition === 'function') {
+            caster.updateVisualPosition();
+        }
+    }
+
+    /**
+     * Determina si un efecto puede aplicarse sobre celdas vacias
+     */
+    isCellEffect(effectType: string): boolean {
+        return effectType === 'teleport' || effectType === 'summon';
+    }
+
+    /**
+     * Verifica si una celda esta ocupada por otra entidad
+     */
+    isCellOccupied(x: number, y: number, entities: any[] = [], ignore?: any): boolean {
+        return entities.some(entity => entity !== ignore && entity?.gridX === x && entity?.gridY === y);
     }
 }

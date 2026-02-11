@@ -62,7 +62,8 @@ export class BaseEntity {
                 int: config.int || 10,
                 agi: config.agi || 5,
                 cha: config.cha || 5,
-                wis: config.wis || 10
+                wis: config.wis || 10,
+                fixedDamage: 0
             }
         };
 
@@ -115,6 +116,35 @@ export class BaseEntity {
         this.movementQueue = [];
 
         console.log(`[${this.name}] Movimiento completado. Posición: (${this.gridX}, ${this.gridY})`);
+    }
+
+    /**
+     * Movimiento forzado sin consumir PM
+     */
+    async forceMoveTo(path: GridPosition[]): Promise<void> {
+        if (!path || path.length === 0) {
+            console.log(`[${this.name}] Camino vacío, no hay movimiento`);
+            return;
+        }
+
+        if (this.isMoving) {
+            console.log(`[${this.name}] Ya en movimiento, ignorando`);
+            return;
+        }
+
+        this.isMoving = true;
+        this.movementQueue = [...path];
+
+        console.log(`[${this.name}] Iniciando movimiento forzado: ${path.length} pasos`);
+
+        for (const step of path) {
+            await this.animateToTile(step.x, step.y);
+        }
+
+        this.isMoving = false;
+        this.movementQueue = [];
+
+        console.log(`[${this.name}] Movimiento forzado completado. Posición: (${this.gridX}, ${this.gridY})`);
     }
 
     /**

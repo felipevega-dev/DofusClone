@@ -21,6 +21,7 @@ export class PortalSystem {
      * Create portal tiles based on zone position
      */
     createPortalTiles() {
+        if (this.scene.isContinuousWorld) return;
         // Clear existing portals
         this.clearPortals();
 

@@ -26,6 +26,7 @@ export interface Characteristics {
     agi: number;
     cha: number;
     wis: number;
+    fixedDamage: number;
 }
 
 export interface EntityConfig {

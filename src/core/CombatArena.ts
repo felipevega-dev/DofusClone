@@ -42,16 +42,25 @@ export class CombatArena {
     /**
      * Crea el mapa de la arena de combate
      */
-    create(): IsometricMap {
+    create(anchor?: { worldX: number; worldY: number; gridX?: number; gridY?: number }): IsometricMap {
         // Crear mapa isométrico limpio
         this.map = new IsometricMap(this.scene, this.gridWidth, this.gridHeight);
+
+        // Definir posiciones de spawn
+        this.defineSpawnPositions();
+
+        // Ajustar offset para anclar el combate al punto del jugador
+        if (anchor) {
+            const anchorGridX = anchor.gridX ?? this.playerSpawnPositions[0].x;
+            const anchorGridY = anchor.gridY ?? this.playerSpawnPositions[0].y;
+            this.map.offsetX = anchor.worldX - (anchorGridX - anchorGridY) * (this.map.tileWidth / 2);
+            this.map.offsetY = anchor.worldY - (anchorGridX + anchorGridY) * (this.map.tileHeight / 2);
+        }
+
         this.map.drawGrid();
 
         // Añadir bordes decorativos (no bloquean el centro)
         this.addBorderObstacles();
-
-        // Definir posiciones de spawn
-        this.defineSpawnPositions();
 
         return this.map;
     }

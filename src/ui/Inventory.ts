@@ -512,6 +512,10 @@ export class Inventory extends UIBase {
 
     addItem(itemId, quantity = 1) {
         const itemData = ITEM_DATABASE[itemId];
+        if (!itemData) {
+            console.warn('[Inventory] Unknown itemId:', itemId);
+            return false;
+        }
         if (itemData.stackable) {
             const existing = this.items.find(i => i.itemId === itemId);
             if (existing) { existing.quantity += quantity; this.updateDisplay(); return true; }

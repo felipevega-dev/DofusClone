@@ -57,6 +57,8 @@ export const WarriorSpells: Spell[] = [
         baseDamage: 0,
         element: Elements.NEUTRAL,
         areaPattern: AreaPatterns.SINGLE,
+        requiresLineOfSight: false,
+        effects: [{ type: 'teleport' }],
         color: 0x88CCFF,
         icon: '🌀'
     }),
@@ -84,7 +86,7 @@ export const WarriorSpells: Spell[] = [
         baseDamage: 0,
         element: Elements.EARTH,
         areaPattern: AreaPatterns.SINGLE,
-        effects: [{ type: 'buff', stat: 'str', amount: 15, duration: 3 }],
+        effects: [{ type: 'buff', stat: 'fixedDamage', amount: 15, duration: 3 }],
         color: 0xAA8844,
         icon: '💪'
     }),
@@ -141,7 +143,7 @@ export const WarriorSpells: Spell[] = [
         baseDamage: 0,
         element: Elements.NEUTRAL,
         areaPattern: AreaPatterns.SINGLE,
-        effects: [{ type: 'buff', stat: 'str', amount: 8, duration: 2 }],
+        effects: [{ type: 'buff', stat: 'fixedDamage', amount: 8, duration: 2 }],
         color: 0xFFD700,
         icon: '📈'
     }),
@@ -407,6 +409,8 @@ export const MageSpells: Spell[] = [
         baseDamage: 0,
         element: Elements.AIR,
         areaPattern: AreaPatterns.SINGLE,
+        requiresLineOfSight: false,
+        effects: [{ type: 'teleport' }],
         color: 0x88CCFF,
         icon: '🌀'
     }),
@@ -434,6 +438,8 @@ export const MageSpells: Spell[] = [
         baseDamage: 0,
         element: Elements.AIR,
         areaPattern: AreaPatterns.SINGLE,
+        requiresLineOfSight: false,
+        effects: [{ type: 'teleport' }],
         color: 0x99CCFF,
         icon: '🏃'
     }),
@@ -632,6 +638,7 @@ export const ArcherSpells: Spell[] = [
         baseDamage: 11,
         element: Elements.EARTH,
         areaPattern: AreaPatterns.SINGLE,
+        requiresLineOfSight: false,
         color: 0x8B4513,
         icon: '🎯'
     }),
@@ -768,6 +775,7 @@ export const ArcherSpells: Spell[] = [
         baseDamage: 14,
         element: Elements.AIR,
         areaPattern: AreaPatterns.SINGLE,
+        requiresLineOfSight: false,
         color: 0x66CCFF,
         icon: '🏹'
     }),

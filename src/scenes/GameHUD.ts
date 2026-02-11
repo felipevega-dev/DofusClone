@@ -234,6 +234,13 @@ export class GameHUD extends Phaser.Scene {
             if (this.worldScene) this.worldScene.isInputBlocked = false;
         });
 
+        // Forward spell updates to WorldScene for persistence
+        this.events.on('spell-levels-changed', (data) => {
+            if (this.worldScene) {
+                this.worldScene.events.emit('spell-levels-changed', data);
+            }
+        });
+
         // Teclas
         const keys = gameData.keyBindings;
 

@@ -364,10 +364,12 @@ export class SpellBook {
 
         const bg = this.scene.add.graphics();
 
+        const cardState = { isUnlocked };
+
         const drawCard = (selected) => {
             bg.clear();
             // Fondo
-            bg.fillStyle(selected ? 0xfbe9e7 : (isUnlocked ? 0xd7ccc8 : 0x5d4037), isUnlocked ? 1 : 0.8);
+            bg.fillStyle(selected ? 0xfbe9e7 : (cardState.isUnlocked ? 0xd7ccc8 : 0x5d4037), cardState.isUnlocked ? 1 : 0.8);
             bg.fillRoundedRect(-width / 2, -height / 2, width, height, 6);
             // Borde
             bg.lineStyle(selected ? 2 : 1, selected ? 0xe65100 : this.borderColor, 1);
@@ -387,7 +389,7 @@ export class SpellBook {
         name.setAlpha(isUnlocked ? 1 : 0.45);
         cardContainer.add(name);
 
-        const levelText = this.scene.add.text(width / 2 - 52, -9, `Nivel ${spellLevel || 0}` , {
+        const levelText = this.scene.add.text(width / 2 - 84, -9, `Nivel ${spellLevel || 0}` , {
             fontSize: '11px',
             color: '#3e2723'
         }).setOrigin(0, 0.5);
@@ -401,46 +403,107 @@ export class SpellBook {
         costText.setAlpha(isUnlocked ? 1 : 0.45);
         cardContainer.add(costText);
 
-        if (!isUnlocked) {
-            const lock = this.scene.add.text(-width / 2 + 16, 0, '🔒', { fontSize: '14px' }).setOrigin(0.5);
-            cardContainer.add(lock);
-            const lvl = this.scene.add.text(-width / 2 + 36, 8, `Nvl ${requiredLevel}`, { fontSize: '10px', color: '#6d4c41' }).setOrigin(0, 0.5);
-            cardContainer.add(lvl);
-        }
-
-        const plus = this.scene.add.text(width / 2 - 14, 0, '+', {
-            fontSize: '14px',
-            color: '#ff6f00',
-            fontStyle: 'bold'
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-        plus.setVisible(false);
-        cardContainer.add(plus);
-
-        const costNext = this.scene.add.text(width / 2 - 76, 8, '', {
-            fontSize: '10px',
-            color: '#5d4037'
-        }).setOrigin(1, 0.5);
-        cardContainer.add(costNext);
-
-        plus.on('pointerdown', (pointer) => {
-            pointer.event.stopPropagation();
-            this.upgradeSpell(spellId);
-        });
-
         // Zona interactiva que captura el click pero propaga para el scroll si es drag
         const zone = this.scene.add.zone(0, 0, width, height).setInteractive({ useHandCursor: true });
 
         zone.on('pointerdown', (pointer) => {
             pointer.event.stopPropagation();
-            this.selectSpell(spellId, isUnlocked);
+            this.selectSpell(spellId, this.isSpellUnlocked(spellId));
         });
         zone.on('pointerover', () => { if (this.selectedSpellId !== spellId) bg.setAlpha(0.7); });
         zone.on('pointerout', () => { bg.setAlpha(1); });
 
         cardContainer.add(zone);
 
+        let lockIcon = null;
+        let lockLevelText = null;
+        if (!isUnlocked) {
+            lockIcon = this.scene.add.text(-width / 2 + 16, 0, '🔒', { fontSize: '14px' }).setOrigin(0.5);
+            cardContainer.add(lockIcon);
+            lockLevelText = this.scene.add.text(-width / 2 + 36, 8, `Nvl ${requiredLevel}`, { fontSize: '10px', color: '#6d4c41' }).setOrigin(0, 0.5);
+            cardContainer.add(lockLevelText);
+        }
+
+        const buttonSize = 16;
+        const buttonRadius = 3;
+        const minusX = width / 2 - 30;
+        const plusX = width / 2 - 10;
+
+        const drawButtonBg = (bg, active: boolean) => {
+            bg.clear();
+            bg.fillStyle(0xffa000, active ? 1 : 0.4);
+            bg.fillRoundedRect(-buttonSize / 2, -buttonSize / 2, buttonSize, buttonSize, buttonRadius);
+            bg.lineStyle(1, 0x7a3e00, active ? 1 : 0.4);
+            bg.strokeRoundedRect(-buttonSize / 2, -buttonSize / 2, buttonSize, buttonSize, buttonRadius);
+        };
+
+        const minusBg = this.scene.add.graphics().setPosition(minusX, 0);
+        drawButtonBg(minusBg, true);
+        const minus = this.scene.add.text(minusX, 0, '-', {
+            fontSize: '14px',
+            color: '#3e2723',
+            fontStyle: 'bold'
+        }).setOrigin(0.5);
+
+        const plusBg = this.scene.add.graphics().setPosition(plusX, 0);
+        drawButtonBg(plusBg, true);
+        const plus = this.scene.add.text(plusX, 0, '+', {
+            fontSize: '14px',
+            color: '#3e2723',
+            fontStyle: 'bold'
+        }).setOrigin(0.5);
+
+        const minusZone = this.scene.add.zone(minusX, 0, buttonSize + 6, buttonSize + 6)
+            .setInteractive({ useHandCursor: true });
+        const plusZone = this.scene.add.zone(plusX, 0, buttonSize + 6, buttonSize + 6)
+            .setInteractive({ useHandCursor: true });
+
+        cardContainer.add(minusBg);
+        cardContainer.add(plusBg);
+        cardContainer.add(minus);
+        cardContainer.add(plus);
+        cardContainer.add(minusZone);
+        cardContainer.add(plusZone);
+
+        const costNext = this.scene.add.text(width / 2 - 92, 8, '', {
+            fontSize: '10px',
+            color: '#5d4037'
+        }).setOrigin(1, 0.5);
+        cardContainer.add(costNext);
+
+        plusZone.on('pointerdown', (pointer) => {
+            pointer.event.stopPropagation();
+            this.upgradeSpell(spellId);
+        });
+
+        minusZone.on('pointerdown', (pointer) => {
+            pointer.event.stopPropagation();
+            this.downgradeSpell(spellId);
+        });
+
         this.scrollContainer.add(cardContainer);
-        this.spellCards.push({ container: cardContainer, bg, spellId, drawCard, isUnlocked, levelText, plus, costText, costNext });
+        this.spellCards.push({
+            container: cardContainer,
+            bg,
+            spellId,
+            drawCard,
+            isUnlocked,
+            levelText,
+            plus,
+            plusBg,
+            plusZone,
+            minus,
+            minusBg,
+            minusZone,
+            costText,
+            costNext,
+            icon,
+            name,
+            lockIcon,
+            lockLevelText,
+            requiredLevel,
+            cardState
+        });
         this.updateSpellCard(spellId);
     }
 
@@ -959,17 +1022,43 @@ export class SpellBook {
         if (!this.isSpellUnlocked(spellId)) return false;
         const currentLevel = this.getSpellLevel(spellId);
         if (currentLevel >= 6) return false;
-        const cost = currentLevel + 1;
+        const cost = Math.max(1, currentLevel);
         return (this.player?.spellPoints || 0) >= cost;
+    }
+
+    canDowngradeSpell(spellId: string): boolean {
+        if (!this.isSpellUnlocked(spellId)) return false;
+        const currentLevel = this.getSpellLevel(spellId);
+        return currentLevel > 1;
     }
 
     upgradeSpell(spellId: string) {
         if (!this.canUpgradeSpell(spellId)) return;
         const currentLevel = this.getSpellLevel(spellId);
-        const cost = currentLevel + 1;
+        const cost = Math.max(1, currentLevel);
 
         this.player.spellPoints -= cost;
         this.player.spellLevels[spellId] = currentLevel + 1;
+        this.updateSpellPointsText();
+        this.updateSpellCard(spellId);
+
+        if (this.selectedSpellId === spellId) {
+            this.selectSpell(spellId, true);
+        }
+
+        this.scene.events.emit('spell-levels-changed', {
+            spellPoints: this.player.spellPoints,
+            spellLevels: this.player.spellLevels
+        });
+    }
+
+    downgradeSpell(spellId: string) {
+        if (!this.canDowngradeSpell(spellId)) return;
+        const currentLevel = this.getSpellLevel(spellId);
+        const refund = Math.max(1, currentLevel - 1);
+
+        this.player.spellPoints += refund;
+        this.player.spellLevels[spellId] = currentLevel - 1;
         this.updateSpellPointsText();
         this.updateSpellCard(spellId);
 
@@ -987,17 +1076,39 @@ export class SpellBook {
         const card = this.spellCards.find(c => c.spellId === spellId);
         if (!card) return;
         const level = this.getSpellLevel(spellId);
+        const isUnlocked = this.isSpellUnlocked(spellId);
+        card.isUnlocked = isUnlocked;
+        if (card.cardState) card.cardState.isUnlocked = isUnlocked;
         card.levelText.setText(`Nivel ${level}`);
-        card.levelText.setAlpha(card.isUnlocked ? 1 : 0.5);
+        card.levelText.setAlpha(isUnlocked ? 1 : 0.5);
+
+        if (card.icon) card.icon.setAlpha(isUnlocked ? 1 : 0.45);
+        if (card.name) card.name.setAlpha(isUnlocked ? 1 : 0.45);
+        if (card.costText) card.costText.setAlpha(isUnlocked ? 1 : 0.45);
+
+        if (card.lockIcon) card.lockIcon.setVisible(!isUnlocked);
+        if (card.lockLevelText) card.lockLevelText.setVisible(!isUnlocked);
+
+        if (card.drawCard) card.drawCard(this.selectedSpellId === spellId);
 
         if (card.plus) {
-            card.plus.setVisible(this.canUpgradeSpell(spellId));
+            const canUpgrade = this.canUpgradeSpell(spellId);
+            card.plus.setVisible(canUpgrade);
+            if (card.plusBg) card.plusBg.setVisible(canUpgrade);
+            if (card.plusZone) card.plusZone.setVisible(canUpgrade);
+        }
+
+        if (card.minus) {
+            const canDowngrade = this.canDowngradeSpell(spellId);
+            card.minus.setVisible(canDowngrade);
+            if (card.minusBg) card.minusBg.setVisible(canDowngrade);
+            if (card.minusZone) card.minusZone.setVisible(canDowngrade);
         }
 
         if (card.costNext) {
-            const cost = level + 1;
+            const cost = Math.max(1, level);
             card.costNext.setText(`Coste sig.: ${cost}`);
-            card.costNext.setAlpha(card.isUnlocked ? 1 : 0.5);
+            card.costNext.setAlpha(isUnlocked ? 1 : 0.5);
         }
     }
 

@@ -27,14 +27,15 @@ export class CombatResultsManager {
         if (rewards.drops && rewards.drops.length > 0) {
             const hud = this.scene.scene.get('GameHUD');
             if (hud && hud.inventory) {
-                // Filter out any undefined or invalid items
-                const validDrops = rewards.drops.filter(item => item && item.id && item.name);
+                const dropIds = rewards.drops
+                    .map(item => item?.id)
+                    .filter((id): id is string => Boolean(id));
 
-                validDrops.forEach(item => {
+                dropIds.forEach(itemId => {
                     try {
-                        hud.inventory.addItem(item);
+                        hud.inventory.addItem(itemId);
                     } catch (error) {
-                        console.error('[CombatResultsManager] Error adding item to inventory:', item, error);
+                        console.error('[CombatResultsManager] Error adding item to inventory:', itemId, error);
                     }
                 });
             }

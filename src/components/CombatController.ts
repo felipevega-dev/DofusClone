@@ -64,8 +64,11 @@ export class CombatController {
      * @param {EnemyGroup} group - Enemy group to fight
      */
     enterCombatArena(group) {
+        this.scene.explorationPlayerPos = { x: this.scene.player.gridX, y: this.scene.player.gridY };
         this.lastExplorationPosition = { x: this.scene.player.gridX, y: this.scene.player.gridY };
         this.combatStartTime = Date.now();
+
+        this.scene.cameras.main.stopFollow();
 
         // Hide exploration UI
         this.scene.events.emit('exploration-ui-visible', false);
@@ -77,15 +80,20 @@ export class CombatController {
 
         // Create combat arena
         this.combatArena = new CombatArena(this.scene, 12, 12);
-        const arenaMap = this.combatArena.create();
+        const anchor = this.scene.isContinuousWorld && this.scene.player?.graphics
+            ? { worldX: this.scene.player.graphics.x, worldY: this.scene.player.graphics.y }
+            : null;
+        const arenaMap = anchor ? this.combatArena.create(anchor) : this.combatArena.create();
 
         // Switch active map
         this.scene.map = arenaMap;
         this.scene.pathfinding = new Pathfinding(this.scene.map);
         this.scene.spellManager.map = this.scene.map;
 
-        // Center camera on arena
-        this.scene.cameraController.centerCameraOnArena();
+        // Center camera on arena (solo fuera de mundo continuo)
+        if (!this.scene.isContinuousWorld) {
+            this.scene.cameraController.centerCameraOnArena();
+        }
 
         // Show preparation zones FIRST (before positioning entities)
         this.combatArena.showPreparationZones();
@@ -161,6 +169,9 @@ export class CombatController {
         }
         this.scene.player.map = this.scene.map;
         this.scene.player.updateVisualPosition();
+        if (this.scene.enableExplorationCameraFollow) {
+            this.scene.enableExplorationCameraFollow();
+        }
 
         // Pathfinding
         this.scene.pathfinding = new Pathfinding(this.scene.map);
@@ -175,7 +186,8 @@ export class CombatController {
         }
 
         // Update state
-        this.scene.stateText.setText(`Zona: ${this.scene.worldMap.getCurrentZone().name}`);
+        const zoneLabel = this.scene.isContinuousWorld ? 'Mundo Abierto' : this.scene.worldMap.getCurrentZone().name;
+        this.scene.stateText.setText(`Zona: ${zoneLabel}`);
         gameData.setState(GameState.EXPLORATION);
 
         this.combatArena = null;

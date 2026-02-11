@@ -60,6 +60,7 @@ export class InputController {
 
         // Map (M)
         this.scene.input.keyboard.on('keydown-M', () => {
+            if (this.scene.isContinuousWorld) return;
             if (this.scene.worldMap) {
                 this.scene.worldMap.toggleFullMap();
             }
@@ -374,10 +375,17 @@ export class InputController {
      * @returns {Boolean} True if panel is visible
      */
     isUIPanelVisible() {
+        if (this.scene.isInputBlocked) return true;
         const hud = this.scene.scene.get('GameHUD');
         if (!hud) return false;
 
-        return (hud.inventory?.isVisible || hud.statsPanel?.isVisible || hud.spellBook?.isVisible);
+        return (
+            hud.inventory?.isVisible ||
+            hud.statsPanel?.isVisible ||
+            hud.spellBook?.isVisible ||
+            this.scene.dialogueSystem?.isVisible ||
+            this.scene.shopSystem?.isVisible
+        );
     }
 
     /**
