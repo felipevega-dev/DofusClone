@@ -13,12 +13,14 @@ export interface FirebaseConfig {
     measurementId: string;
 }
 
+const env = import.meta.env;
+
 export const firebaseConfig: FirebaseConfig = {
-    apiKey: "AIzaSyAR6vbqzCVfeKcOxsD3z5dmsyILzRvqR6w",
-    authDomain: "rpggame-a08ee.firebaseapp.com",
-    projectId: "rpggame-a08ee",
-    storageBucket: "rpggame-a08ee.firebasestorage.app",
-    messagingSenderId: "14842791388",
-    appId: "1:14842791388:web:b9ec0466c085678ce77b19",
-    measurementId: "G-6Z6M442GKN"
+    apiKey: env.VITE_FIREBASE_API_KEY ?? '',
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ?? '',
+    projectId: env.VITE_FIREBASE_PROJECT_ID ?? '',
+    storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
+    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '',
+    appId: env.VITE_FIREBASE_APP_ID ?? '',
+    measurementId: env.VITE_FIREBASE_MEASUREMENT_ID ?? ''
 };
