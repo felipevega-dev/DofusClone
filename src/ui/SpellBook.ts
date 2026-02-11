@@ -478,40 +478,50 @@ export class SpellBook {
         this.detailContent.setVisible(false);
         this.detailContainer.add(this.detailContent);
 
+        const paddingX = 22;
+        const headerTop = 24;
+        const rightX = w - paddingX;
+        const iconCenterX = paddingX + 30;
+        const iconCenterY = headerTop + 24;
+
         // Icono gigante
-        this.dIcon = this.scene.add.text(55, 55, '', { fontSize: '50px' }).setOrigin(0.5);
+        this.dIcon = this.scene.add.text(iconCenterX, iconCenterY, '', { fontSize: '50px' }).setOrigin(0.5);
         this.detailContent.add(this.dIcon);
 
         // Nombre
-        this.dName = this.scene.add.text(110, 35, '', {
+        this.dName = this.scene.add.text(paddingX + 70, headerTop + 10, '', {
             fontSize: '20px', color: '#bf360c', fontStyle: 'bold', fontFamily: Theme.fonts.title
         }).setOrigin(0, 0.5);
         this.detailContent.add(this.dName);
 
-        this.dReqLevel = this.scene.add.text(110, 58, '', {
+        this.dReqLevel = this.scene.add.text(paddingX + 70, headerTop + 33, '', {
             fontSize: '12px', color: '#6d4c41'
         }).setOrigin(0, 0.5);
         this.detailContent.add(this.dReqLevel);
 
         // Coste PA
-        this.dCost = this.scene.add.text(w - 90, 35, '', {
+        this.dCost = this.scene.add.text(rightX, headerTop + 10, '', {
             fontSize: '13px', color: '#1565c0', fontStyle: 'bold'
         }).setOrigin(1, 0.5);
         this.detailContent.add(this.dCost);
 
-        this.dRange = this.scene.add.text(w - 90, 58, '', {
+        this.dRange = this.scene.add.text(rightX, headerTop + 33, '', {
             fontSize: '12px', color: '#6d4c41'
         }).setOrigin(1, 0.5);
         this.detailContent.add(this.dRange);
 
-        this.detailLevelLabel = this.scene.add.text(w - 190, 20, 'Niveles del hechizo:', {
+        const levelsStep = 18;
+        const levelsCount = 6;
+        const levelStartX = rightX - (levelsCount - 1) * levelsStep;
+        const labelRightX = levelStartX - 10;
+
+        this.detailLevelLabel = this.scene.add.text(labelRightX, headerTop - 4, 'Niveles del hechizo:', {
             fontSize: '11px', color: '#6d4c41'
         }).setOrigin(1, 0.5);
         this.detailContent.add(this.detailLevelLabel);
 
-        const levelStartX = w - 170;
-        for (let i = 1; i <= 6; i++) {
-            const btn = this.scene.add.text(levelStartX + (i - 1) * 18, 20, `${i}`, {
+        for (let i = 1; i <= levelsCount; i++) {
+            const btn = this.scene.add.text(levelStartX + (i - 1) * levelsStep, headerTop - 4, `${i}`, {
                 fontSize: '12px',
                 color: '#5d4037',
                 fontStyle: 'bold'
@@ -528,30 +538,31 @@ export class SpellBook {
         }
 
         // Descripción Lore y Efectos
-        this.dLore = this.scene.add.text(w / 2, 110, '', {
+        this.dLore = this.scene.add.text(paddingX, 98, '', {
             fontSize: '13px', color: '#5d4037', fontStyle: 'italic',
-            wordWrap: { width: w - 30 }, align: 'center'
-        }).setOrigin(0.5, 0);
+            wordWrap: { width: w - paddingX * 2 }, align: 'left'
+        }).setOrigin(0, 0);
         this.detailContent.add(this.dLore);
 
-        this.dLevels = this.scene.add.text(20, 170, '', {
+        this.dLevels = this.scene.add.text(paddingX, 170, '', {
             fontSize: '12px', color: '#333',
             fontFamily: 'Consolas, monospace',
             lineSpacing: 6
         });
         this.detailContent.add(this.dLevels);
 
-        this.dEffectsTitle = this.scene.add.text(20, 160, 'Efectos', {
-            fontSize: '12px', color: '#5d4037', fontStyle: 'bold'
+        const effectsTitleY = 182;
+        this.dEffectsTitle = this.scene.add.text(paddingX, effectsTitleY, 'Efectos', {
+            fontSize: '14px', color: '#5d4037', fontStyle: 'bold'
         });
         this.detailContent.add(this.dEffectsTitle);
 
-        const tabsY = 200; 
-        this.detailEffectsNormalTab = this.scene.add.text(90, tabsY, 'Normales', {
-            fontSize: '11px', color: '#5d4037', fontStyle: 'bold'
+        const tabsY = effectsTitleY + 2;
+        this.detailEffectsNormalTab = this.scene.add.text(paddingX + 86, tabsY, 'Normales', {
+            fontSize: '12px', color: '#5d4037', fontStyle: 'bold'
         }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
-        this.detailEffectsCritTab = this.scene.add.text(170, tabsY, 'Criticos', {
-            fontSize: '11px', color: '#9e9e9e'
+        this.detailEffectsCritTab = this.scene.add.text(paddingX + 170, tabsY, 'Criticos', {
+            fontSize: '12px', color: '#9e9e9e'
         }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
 
         this.detailEffectsNormalTab.on('pointerdown', () => {
@@ -569,20 +580,21 @@ export class SpellBook {
         this.detailContent.add(this.detailEffectsNormalTab);
         this.detailContent.add(this.detailEffectsCritTab);
 
-        this.dEffects = this.scene.add.text(20, 322, '', {
-            fontSize: '12px', color: '#333',
-            wordWrap: { width: w - 40 }
+        this.dEffects = this.scene.add.text(paddingX, effectsTitleY + 28, '', {
+            fontSize: '13px', color: '#333',
+            wordWrap: { width: w - paddingX * 2 },
+            lineSpacing: 6
         });
         this.detailContent.add(this.dEffects);
 
-        this.dOtherTitle = this.scene.add.text(20, 400, 'Otras caracteristicas', {
+        this.dOtherTitle = this.scene.add.text(paddingX, 388, 'Otras caracteristicas', {
             fontSize: '12px', color: '#5d4037', fontStyle: 'bold'
         });
         this.detailContent.add(this.dOtherTitle);
 
-        this.dOther = this.scene.add.text(20, 422, '', {
+        this.dOther = this.scene.add.text(paddingX, 410, '', {
             fontSize: '12px', color: '#333',
-            wordWrap: { width: w - 40 },
+            wordWrap: { width: w - paddingX * 2 },
             lineSpacing: 6
         });
         this.detailContent.add(this.dOther);
