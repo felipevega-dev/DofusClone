@@ -39,6 +39,9 @@ export class CombatUI extends Phaser.Scene {
     paText: any;
     pmText: any;
     hpText: any;
+    combatLogContainer: Phaser.GameObjects.Container | null;
+    combatLogText: Phaser.GameObjects.Text | null;
+    combatLogMessages: string[];
 
     constructor() {
         super({ key: 'CombatUI' });
@@ -63,6 +66,11 @@ export class CombatUI extends Phaser.Scene {
 
         // Estado de combate
         this.inCombat = false;
+
+        // Combat log
+        this.combatLogContainer = null;
+        this.combatLogText = null;
+        this.combatLogMessages = [];
     }
 
     init(data) {
@@ -85,6 +93,7 @@ export class CombatUI extends Phaser.Scene {
         this.createRoundIndicator();
         this.createTurnIndicator();
         this.createStatusMessage(); // Mensajes flotantes de ayuda
+        this.createCombatLog();
 
         // Suscribirse a eventos
         this.setupEventListeners();
@@ -124,6 +133,7 @@ export class CombatUI extends Phaser.Scene {
         if (this.roundText) this.roundText.setPosition(width / 2, 10);
         if (this.turnIndicator) this.turnIndicator.setPosition(width / 2, 40);
         if (this.statusMessage) this.statusMessage.setPosition(width / 2, height / 2 - 100);
+        if (this.combatLogContainer) this.combatLogContainer.setPosition(20, height - 260);
     }
 
     /**
@@ -231,6 +241,36 @@ export class CombatUI extends Phaser.Scene {
             shadow: { blur: 4, color: '#000000', fill: true }
         }).setOrigin(0.5).setAlpha(0);
         this.container.add(this.statusMessage);
+    }
+
+    createCombatLog() {
+        this.combatLogContainer = this.add.container(20, 320);
+        this.container.add(this.combatLogContainer);
+
+        const bg = this.add.graphics();
+        bg.fillStyle(0x111111, 0.85);
+        bg.fillRoundedRect(0, 0, 260, 120, 8);
+        bg.lineStyle(1, 0x444444, 1);
+        bg.strokeRoundedRect(0, 0, 260, 120, 8);
+        this.combatLogContainer.add(bg);
+
+        this.combatLogText = this.add.text(8, 6, '', {
+            fontSize: '12px',
+            color: '#dddddd',
+            wordWrap: { width: 244 }
+        });
+        this.combatLogContainer.add(this.combatLogText);
+        this.combatLogContainer.setVisible(false);
+    }
+
+    addCombatLogMessage(message: string) {
+        this.combatLogMessages.push(message);
+        if (this.combatLogMessages.length > 6) {
+            this.combatLogMessages.shift();
+        }
+        if (this.combatLogText) {
+            this.combatLogText.setText(this.combatLogMessages.join('\n'));
+        }
     }
 
     showStatus(text) {
@@ -405,6 +445,7 @@ export class CombatUI extends Phaser.Scene {
             this.readyButton.container.setVisible(true);
             this.endTurnButton.container.setVisible(false);
             this.isInPreparation = true;
+            if (this.combatLogContainer) this.combatLogContainer.setVisible(true);
 
             this.roundText.setText('PREPARACIÓN');
             this.turnIndicator.setText(`Colócate en las casillas azules (${data.duration}s)`);
@@ -431,6 +472,7 @@ export class CombatUI extends Phaser.Scene {
             this.endTurnButton.container.setVisible(true);
             this.isInPreparation = false;
             this.inCombat = true;
+            if (this.combatLogContainer) this.combatLogContainer.setVisible(true);
 
             this.roundText.setText(`Ronda ${data.roundNumber}`);
             this.showStatus('¡COMBATE!');
@@ -442,6 +484,7 @@ export class CombatUI extends Phaser.Scene {
             this.container.setVisible(false);
             this.inCombat = false;
             this.isInPreparation = false;
+            if (this.combatLogContainer) this.combatLogContainer.setVisible(false);
 
             // Limpiar elementos visuales
             this.spellsContainer.removeAll(true);
@@ -491,6 +534,8 @@ export class CombatUI extends Phaser.Scene {
             this.fillSpellPanel();
             this.updateSpellSlots(ws.player.stats.currentPA);
         });
+        ws.events.on('combat-log', (message) => this.addCombatLogMessage(message));
+        ws.events.on('combat-message', (message) => this.addCombatLogMessage(message));
 
         // Input teclado global para combate (spacebar funciona para Ready y End Turn)
         this.input.keyboard.on('keydown-SPACE', () => {

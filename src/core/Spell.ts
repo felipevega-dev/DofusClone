@@ -52,6 +52,8 @@ export class Spell {
     effects: SpellEffect[];
     color: number;
     icon: string;
+    maxLevel: number;
+    levelMultipliers: number[];
 
     constructor(config: SpellConfig) {
         this.id = config.id;
@@ -83,12 +85,28 @@ export class Spell {
         // Visual
         this.color = config.color || 0xffffff;
         this.icon = config.icon || '?';
+        // Levels
+        this.maxLevel = 6;
+        this.levelMultipliers = [1, 1.2, 1.4, 1.6, 1.8, 2];
+    }
+
+    getLevelMultiplier(level: number): number {
+        const idx = Math.max(1, Math.min(this.maxLevel, level)) - 1;
+        return this.levelMultipliers[idx] || 1;
+    }
+
+    getBaseDamageForLevel(level: number): number {
+        return Math.floor(this.baseDamage * this.getLevelMultiplier(level));
+    }
+
+    getBaseHealForLevel(level: number): number {
+        return Math.floor(this.baseHeal * this.getLevelMultiplier(level));
     }
 
     /**
      * Calcula el daño final basado en stats del lanzador
      */
-    calculateDamage(caster: any): number {
+    calculateDamage(caster: any, level: number = 1): number {
         if (this.baseDamage === 0) return 0;
 
         let statBonus = 0;
@@ -112,8 +130,9 @@ export class Spell {
                 statBonus = 0;
         }
 
-        // Fórmula: baseDamage * (1 + statBonus/100)
-        const damage = Math.floor(this.baseDamage * (1 + statBonus / 100));
+        const baseDamage = this.getBaseDamageForLevel(level);
+        if (baseDamage === 0) return 0;
+        const damage = Math.floor(baseDamage * (1 + statBonus / 100));
 
         // Añadir variación aleatoria (±10%)
         const variance = 0.1;
@@ -125,11 +144,13 @@ export class Spell {
     /**
      * Calcula la curación final
      */
-    calculateHeal(caster: any): number {
+    calculateHeal(caster: any, level: number = 1): number {
         if (this.baseHeal === 0) return 0;
 
         const wisBonus = caster.stats.characteristics.wis || 0;
-        const heal = Math.floor(this.baseHeal * (1 + wisBonus / 100));
+        const baseHeal = this.getBaseHealForLevel(level);
+        if (baseHeal === 0) return 0;
+        const heal = Math.floor(baseHeal * (1 + wisBonus / 100));
 
         return heal;
     }
@@ -364,6 +385,8 @@ export class SpellManager {
 
         console.log(`[SpellManager] Lanzando ${spell.name} en (${targetX}, ${targetY})`);
 
+        const spellLevel = caster?.spellLevels?.[spell.id] || 1;
+
         // Obtener celdas afectadas
         const affectedCells = spell.getAffectedCells(targetX, targetY, caster.gridX, caster.gridY);
 
@@ -374,16 +397,18 @@ export class SpellManager {
             if (target) {
                 // Aplicar daño
                 if (spell.baseDamage > 0) {
-                    const damage = spell.calculateDamage(caster);
+                    const damage = spell.calculateDamage(caster, spellLevel);
                     target.takeDamage(damage, spell.element);
                     this.showDamageNumber(cell.x, cell.y, damage, spell.color);
+                    this.scene.events.emit('combat-log', `${caster.name} lanza ${spell.name} a ${target.name}: -${damage} HP`);
                 }
 
                 // Aplicar curación
                 if (spell.baseHeal > 0) {
-                    const heal = spell.calculateHeal(caster);
+                    const heal = spell.calculateHeal(caster, spellLevel);
                     target.heal(heal);
                     this.showDamageNumber(cell.x, cell.y, heal, 0x44ff44, true);
+                    this.scene.events.emit('combat-log', `${caster.name} lanza ${spell.name} en ${target.name}: +${heal} HP`);
                 }
 
                 // Aplicar efectos especiales

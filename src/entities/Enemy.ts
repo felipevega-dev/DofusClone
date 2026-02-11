@@ -244,6 +244,7 @@ export class Enemy extends BaseEntity {
     die(): void {
         console.log(`[Enemy] ${this.name} ha muerto!`);
         this.isDead = true;
+        this.scene.events.emit('combat-log', `${this.name} ha sido derrotado`);
 
         // Animación de muerte
         const targets = [this.graphics];
@@ -290,7 +291,7 @@ export class Enemy extends BaseEntity {
 
         // Si no está en rango, moverse hacia el jugador
         if (distanceToPlayer > this.attackRange && this.stats.currentPM > 0) {
-            const blocked = this.scene.getOccupiedTiles([this]);
+            const blocked = (this.scene as any).getOccupiedTiles([this]);
             const targetCandidates = [
                 { x: player.gridX - 1, y: player.gridY },
                 { x: player.gridX + 1, y: player.gridY },
@@ -351,6 +352,7 @@ export class Enemy extends BaseEntity {
         // Calcular daño
         const damage = Math.floor(this.attackDamage * (0.9 + Math.random() * 0.2));
         target.takeDamage(damage, 'neutral');
+        this.scene.events.emit('combat-log', `${this.name} golpea a ${target.name}: -${damage} HP`);
 
         // Mostrar número de daño
         const { x: targetIsoX, y: targetIsoY } = this.map.cartesianToIsometric(target.gridX, target.gridY);

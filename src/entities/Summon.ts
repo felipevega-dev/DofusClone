@@ -186,7 +186,7 @@ export class Summon extends BaseEntity {
             await this.attack(closestEnemy);
         } else if (this.stats.currentPM > 0) {
             // Moverse hacia el enemigo
-            const blocked = this.scene.getOccupiedTiles([this]);
+            const blocked = (this.scene as any).getOccupiedTiles([this]);
             const targetCandidates = [
                 { x: closestEnemy.gridX - 1, y: closestEnemy.gridY },
                 { x: closestEnemy.gridX + 1, y: closestEnemy.gridY },

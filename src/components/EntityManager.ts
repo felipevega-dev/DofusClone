@@ -40,6 +40,10 @@ export class EntityManager {
             // If no spells, assign initial spells
             if (!player.spellIds || player.spellIds.length === 0) {
                 player.spellIds = getInitialSpellIds(player.race);
+                player.spellLevels = player.spellLevels || {};
+                for (const id of player.spellIds) {
+                    if (!player.spellLevels[id]) player.spellLevels[id] = 1;
+                }
                 console.log(`[EntityManager] Assigned initial spells for ${player.race}:`, player.spellIds);
             }
         }

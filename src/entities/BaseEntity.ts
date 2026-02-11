@@ -9,6 +9,7 @@ import type { EntityConfig, EntityStats, GridPosition } from '../types/index.js'
 
 interface IsometricMapLike {
     cartesianToIsometric(x: number, y: number): { x: number; y: number };
+    isWalkable?(x: number, y: number): boolean;
 }
 
 export class BaseEntity {

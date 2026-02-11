@@ -407,9 +407,11 @@ class FirebaseService {
      * @param {number} level - Nuevo nivel
      * @param {Array} spells - Hechizos desbloqueados (IDs)
      */
-    async updateCharacterXP(charId: string, xp: number, level: number, spells: string[] | null = null): Promise<boolean> {
+    async updateCharacterXP(charId: string, xp: number, level: number, spells: string[] | null = null, spellPoints?: number, spellLevels?: Record<string, number>): Promise<boolean> {
         const data: Record<string, unknown> = { xp, level };
         if (spells) data.spells = spells;
+        if (spellPoints !== undefined) data.spellPoints = spellPoints;
+        if (spellLevels) data.spellLevels = spellLevels;
         return await this.updateCharacterProgress(charId, data);
     }
 

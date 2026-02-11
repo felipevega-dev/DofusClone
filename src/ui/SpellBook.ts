@@ -13,6 +13,7 @@ export class SpellBook {
     container: any;
     equippedSpells: any[];
     selectedSpellId: string | null;
+    selectedSpellUnlocked: boolean;
     spellCards: any[];
     slotElements: any[];
     classSpells: any[];
@@ -33,6 +34,20 @@ export class SpellBook {
     dCost: any;
     dLore: any;
     dStats: any;
+    dReqLevel: any;
+    dRange: any;
+    dLevels: any;
+    dEffectsTitle: any;
+    dEffects: any;
+    dOtherTitle: any;
+    dOther: any;
+    quickBarSlotSize: number;
+    dragSlotIndex: number;
+    dragIcon: Phaser.GameObjects.Text | null;
+    isDraggingQuickBar: boolean;
+    spellPointsText: Phaser.GameObjects.Text | null;
+    listHeaderText: Phaser.GameObjects.Text | null;
+    spellUnlockLevels: Record<string, number>;
 
     constructor(scene) {
         this.scene = scene;
@@ -43,6 +58,7 @@ export class SpellBook {
         // Ahora 10 slots para hechizos en barra rápida
         this.equippedSpells = new Array(10).fill(null);
         this.selectedSpellId = null;
+        this.selectedSpellUnlocked = true;
 
         this.spellCards = [];
         this.slotElements = [];
@@ -58,6 +74,15 @@ export class SpellBook {
         // Colores Tema
         this.panelBGColor = 0xc8be9c;
         this.borderColor = 0x5d4037;
+
+        // Quick bar drag
+        this.quickBarSlotSize = 50;
+        this.dragSlotIndex = -1;
+        this.dragIcon = null;
+        this.isDraggingQuickBar = false;
+        this.spellPointsText = null;
+        this.listHeaderText = null;
+        this.spellUnlockLevels = {};
     }
 
     create(player) {
@@ -72,6 +97,13 @@ export class SpellBook {
                 }
             }
         }
+
+        this.ensureEquippedSpells();
+
+        this.scene.events.on('spell-points-changed', () => {
+            this.updateSpellPointsText();
+            this.refreshSpellCards();
+        });
 
         const { width, height } = this.scene.scale;
 
@@ -106,11 +138,11 @@ export class SpellBook {
         // Header
         this.createHeader(panelWidth, panelHeight);
 
-        // ===== PÁGINA IZQUIERDA: LISTA DE HECHIZOS (SCROLL) =====
-        this.createSpellListSection(-panelWidth / 2 + 30, -panelHeight / 2 + 70, panelWidth / 2 - 60, panelHeight - 200);
+        // ===== PÁGINA IZQUIERDA: DETALLE HECHIZO =====
+        this.createSpellDetailSection(-panelWidth / 2 + 30, -panelHeight / 2 + 70, panelWidth / 2 - 60, panelHeight - 200);
 
-        // ===== PÁGINA DERECHA: DETALLE HECHIZO =====
-        this.createSpellDetailSection(30, -panelHeight / 2 + 70, panelWidth / 2 - 60, panelHeight - 200);
+        // ===== PÁGINA DERECHA: LISTA DE HECHIZOS (SCROLL) =====
+        this.createSpellListSection(30, -panelHeight / 2 + 70, panelWidth / 2 - 60, panelHeight - 200);
 
         // ===== BARRA RÁPIDA (ABAJO) =====
         this.createQuickBar(0, panelHeight / 2 - 60);
@@ -140,6 +172,60 @@ export class SpellBook {
             case 'Archer': this.classSpells = ArcherSpells; break;
             default: this.classSpells = WarriorSpells;
         }
+
+        this.buildSpellUnlockMap();
+    }
+
+    buildSpellUnlockMap() {
+        this.spellUnlockLevels = {};
+        this.classSpells.forEach((spell, index) => {
+            let requiredLevel = 1;
+            for (const [lvl, indices] of Object.entries(SpellUnlockLevels)) {
+                if (indices.includes(index)) {
+                    requiredLevel = parseInt(lvl);
+                    break;
+                }
+            }
+            this.spellUnlockLevels[spell.id] = requiredLevel;
+        });
+    }
+
+    getUnlockedSpellIds(): string[] {
+        const playerLevel = this.player?.stats?.level || 1;
+        const unlockedIndices: number[] = [];
+
+        for (const [unlockLevel, indices] of Object.entries(SpellUnlockLevels)) {
+            if (playerLevel >= parseInt(unlockLevel)) {
+                unlockedIndices.push(...indices);
+            }
+        }
+
+        return unlockedIndices
+            .map(i => this.classSpells[i]?.id)
+            .filter(id => id !== undefined) as string[];
+    }
+
+    ensureEquippedSpells() {
+        const unlockedIds = this.getUnlockedSpellIds();
+        const equippedSet = new Set(this.equippedSpells.filter(id => !!id));
+
+        for (const id of unlockedIds) {
+            if (equippedSet.has(id)) continue;
+            const emptyIndex = this.equippedSpells.findIndex(slotId => !slotId);
+            if (emptyIndex === -1) break;
+            this.equippedSpells[emptyIndex] = id;
+            equippedSet.add(id);
+        }
+
+        if (!this.player.spellLevels) this.player.spellLevels = {};
+        for (const id of unlockedIds) {
+            if (!this.player.spellLevels[id]) {
+                this.player.spellLevels[id] = 1;
+            }
+        }
+
+        this.player.spellIds = this.equippedSpells.filter(id => !!id);
+        this.scene.events.emit('spells-changed', this.getEquippedSpells());
     }
 
     createHeader(panelWidth, panelHeight) {
@@ -158,31 +244,62 @@ export class SpellBook {
             color: '#fff'
         }).setOrigin(0.5);
         this.container.add(title);
+
     }
 
     createSpellListSection(x, y, w, h) {
-        // Título de sección
-        const title = this.scene.add.text(x + w / 2, y - 20, 'HECHIZOS DE CLASE', {
-            fontSize: '14px', color: '#5d4037', fontWeight: 'bold'
-        }).setOrigin(0.5);
-        this.container.add(title);
+        const headerBg = this.scene.add.graphics();
+        headerBg.fillStyle(0x6d5b47, 1);
+        headerBg.fillRoundedRect(x, y - 38, w, 36, 6);
+        this.container.add(headerBg);
+
+        this.listHeaderText = this.scene.add.text(x + 10, y - 20, `Tus hechizos - ${this.player.name}`, {
+            fontSize: '14px', color: '#ffffff', fontStyle: 'bold'
+        }).setOrigin(0, 0.5);
+        this.container.add(this.listHeaderText);
+
+        const capitalLabel = this.scene.add.text(x + w - 150, y - 20, 'Capital hechizos', {
+            fontSize: '12px', color: '#e6dec7'
+        }).setOrigin(0, 0.5);
+        this.container.add(capitalLabel);
+
+        this.spellPointsText = this.scene.add.text(x + w - 20, y - 20, '', {
+            fontSize: '16px', color: '#ffecb3', fontStyle: 'bold'
+        }).setOrigin(1, 0.5);
+        this.container.add(this.spellPointsText);
+        this.updateSpellPointsText();
+
+        const colBg = this.scene.add.graphics();
+        colBg.fillStyle(0x4f4438, 1);
+        colBg.fillRect(x, y, w, 24);
+        this.container.add(colBg);
+
+        const colName = this.scene.add.text(x + 10, y + 12, 'Nombre', {
+            fontSize: '12px', color: '#ffffff', fontStyle: 'bold'
+        }).setOrigin(0, 0.5);
+        this.container.add(colName);
+
+        const colLevel = this.scene.add.text(x + w - 60, y + 12, 'Nivel', {
+            fontSize: '12px', color: '#ffffff', fontStyle: 'bold'
+        }).setOrigin(0.5, 0.5);
+        this.container.add(colLevel);
 
         // 1. ZONA DE SCROLL (Drag) - PRIMERO para que esté al fondo y capture drags vacíos
-        const scrollZone = this.scene.add.zone(x + w / 2, y + h / 2, w, h)
+        const scrollZone = this.scene.add.zone(x + w / 2, y + h / 2 + 12, w, h - 24)
             .setInteractive({ useHandCursor: true, draggable: true });
         this.container.add(scrollZone);
 
         // Fondo del área de scroll
         const bg = this.scene.add.graphics();
         bg.fillStyle(0x000000, 0.05);
-        bg.fillRoundedRect(x, y, w, h, 8);
+        bg.fillRoundedRect(x, y + 24, w, h - 24, 8);
         this.container.add(bg);
 
         // MÁSCARA
         this.maskShape = this.scene.make.graphics();
         this.maskShape.fillStyle(0xffffff);
         const globalX = (this.scene.scale.width / 2) + x;
-        const globalY = (this.scene.scale.height / 2) + y;
+        const globalY = (this.scene.scale.height / 2) + y + 24;
         this.maskShape.fillRect(globalX, globalY, w, h);
 
         const mask = this.maskShape.createGeometryMask();
@@ -203,14 +320,14 @@ export class SpellBook {
             scrollZone.y = y + h / 2; // Reset
         });
 
-        // Grid Config
-        const cols = 3;
-        const spacing = 10;
-        const cardWidth = 80;
-        const cardHeight = 100;
+        // List Config (single column)
+        const cols = 1;
+        const spacing = 6;
+        const cardWidth = w - 20;
+        const cardHeight = 46;
         const gridW = cols * cardWidth + (cols - 1) * spacing;
         const startX = x + (w - gridW) / 2 + cardWidth / 2;
-        const startY = y + cardHeight / 2 + 10;
+        const startY = y + 24 + cardHeight / 2 + 6;
 
         // Generar cartas
         this.classSpells.forEach((spell, i) => {
@@ -221,13 +338,7 @@ export class SpellBook {
             const cy = startY + row * (cardHeight + spacing);
 
             // Determinar nivel requerido
-            let requiredLevel = 1;
-            for (const [lvl, indices] of Object.entries(SpellUnlockLevels)) {
-                if (indices.includes(i)) {
-                    requiredLevel = parseInt(lvl);
-                    break;
-                }
-            }
+            const requiredLevel = this.spellUnlockLevels[spell.id] || 1;
 
             this.createSpellCard(spell, spell.id, cx, cy, cardWidth, cardHeight, requiredLevel);
         });
@@ -236,8 +347,8 @@ export class SpellBook {
         const totalRows = Math.ceil(this.classSpells.length / cols);
         const contentHeight = totalRows * (cardHeight + spacing) + 20;
 
-        if (contentHeight > h) {
-            this.minScrollY = -(contentHeight - h);
+        if (contentHeight > (h - 24)) {
+            this.minScrollY = -(contentHeight - (h - 24));
         } else {
             this.minScrollY = 0;
         }
@@ -258,6 +369,7 @@ export class SpellBook {
         const cardContainer = this.scene.add.container(x, y);
         const playerLevel = this.player?.stats?.level || 1;
         const isUnlocked = playerLevel >= requiredLevel;
+        const spellLevel = this.getSpellLevel(spellId);
 
         const bg = this.scene.add.graphics();
 
@@ -273,50 +385,96 @@ export class SpellBook {
         drawCard(false);
         cardContainer.add(bg);
 
+        const icon = this.scene.add.text(-width / 2 + 16, 0, spell.icon, { fontSize: '18px' }).setOrigin(0.5);
+        icon.setAlpha(isUnlocked ? 1 : 0.45);
+        cardContainer.add(icon);
+
+        const name = this.scene.add.text(-width / 2 + 36, -9, spell.name, {
+            fontSize: '11px', color: '#3e2723', fontStyle: 'bold',
+            wordWrap: { width: width - 140 }
+        }).setOrigin(0, 0.5);
+        name.setAlpha(isUnlocked ? 1 : 0.45);
+        cardContainer.add(name);
+
+        const levelText = this.scene.add.text(width / 2 - 52, -9, `Nivel ${spellLevel || 0}` , {
+            fontSize: '11px',
+            color: '#3e2723'
+        }).setOrigin(0, 0.5);
+        levelText.setAlpha(isUnlocked ? 1 : 0.5);
+        cardContainer.add(levelText);
+
+        const costText = this.scene.add.text(-width / 2 + 36, 8, `${spell.paCost} PA   ${spell.minRange}-${spell.maxRange} PAL`, {
+            fontSize: '10px',
+            color: '#5d4037'
+        }).setOrigin(0, 0.5);
+        costText.setAlpha(isUnlocked ? 1 : 0.45);
+        cardContainer.add(costText);
+
         if (!isUnlocked) {
-            const lock = this.scene.add.text(0, -10, '🔒', { fontSize: '24px' }).setOrigin(0.5);
+            const lock = this.scene.add.text(-width / 2 + 16, 0, '🔒', { fontSize: '14px' }).setOrigin(0.5);
             cardContainer.add(lock);
-            const lvl = this.scene.add.text(0, 20, `Nvl ${requiredLevel}`, { fontSize: '12px', color: '#fff' }).setOrigin(0.5);
+            const lvl = this.scene.add.text(-width / 2 + 36, 8, `Nvl ${requiredLevel}`, { fontSize: '10px', color: '#6d4c41' }).setOrigin(0, 0.5);
             cardContainer.add(lvl);
-        } else {
-            const icon = this.scene.add.text(0, -15, spell.icon, { fontSize: '32px' }).setOrigin(0.5);
-            cardContainer.add(icon);
-
-            const name = this.scene.add.text(0, 25, spell.name, {
-                fontSize: '10px', color: '#3e2723', fontStyle: 'bold',
-                wordWrap: { width: width - 5 }, align: 'center'
-            }).setOrigin(0.5);
-            cardContainer.add(name);
-
-            // Zona interactiva que captura el click pero propaga para el scroll si es drag (aunque 'draggable' en zone de abajo maneja el fondo)
-            // Para click en carta, usamos una zona encima.
-            const zone = this.scene.add.zone(0, 0, width, height).setInteractive({ useHandCursor: true });
-
-            zone.on('pointerdown', (pointer) => {
-                pointer.event.stopPropagation(); // Evitar que el click pase al fondo (zona de scroll)
-                this.selectSpell(spellId);
-            });
-            zone.on('pointerover', () => { if (this.selectedSpellId !== spellId) bg.setAlpha(0.7); });
-            zone.on('pointerout', () => { bg.setAlpha(1); });
-
-            cardContainer.add(zone);
         }
 
+        const plus = this.scene.add.text(width / 2 - 14, 0, '+', {
+            fontSize: '14px',
+            color: '#ff6f00',
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        plus.setVisible(false);
+        cardContainer.add(plus);
+
+        const costNext = this.scene.add.text(width / 2 - 76, 8, '', {
+            fontSize: '10px',
+            color: '#5d4037'
+        }).setOrigin(1, 0.5);
+        cardContainer.add(costNext);
+
+        plus.on('pointerdown', (pointer) => {
+            pointer.event.stopPropagation();
+            this.upgradeSpell(spellId);
+        });
+
+        // Zona interactiva que captura el click pero propaga para el scroll si es drag
+        const zone = this.scene.add.zone(0, 0, width, height).setInteractive({ useHandCursor: true });
+
+        zone.on('pointerdown', (pointer) => {
+            pointer.event.stopPropagation();
+            this.selectSpell(spellId, isUnlocked);
+        });
+        zone.on('pointerover', () => { if (this.selectedSpellId !== spellId) bg.setAlpha(0.7); });
+        zone.on('pointerout', () => { bg.setAlpha(1); });
+
+        cardContainer.add(zone);
+
         this.scrollContainer.add(cardContainer);
-        this.spellCards.push({ container: cardContainer, bg, spellId, drawCard, isUnlocked });
+        this.spellCards.push({ container: cardContainer, bg, spellId, drawCard, isUnlocked, levelText, plus, costText, costNext });
+        this.updateSpellCard(spellId);
     }
 
     createSpellDetailSection(x, y, w, h) {
         this.detailContainer = this.scene.add.container(x, y);
         this.container.add(this.detailContainer);
+        this.detailContainer.setVisible(false);
 
-        // Background papel
+        // Background modal
         const paper = this.scene.add.graphics();
         paper.fillStyle(0xfff8e1, 1); // Papel claro
         paper.fillRoundedRect(0, 0, w, h, 4);
         paper.lineStyle(1, 0x8d6e63, 0.5);
         paper.strokeRect(5, 5, w - 10, h - 10);
         this.detailContainer.add(paper);
+
+        const closeBtn = this.scene.add.text(w - 20, 10, '✕', {
+            fontSize: '16px',
+            color: '#5d4037',
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        closeBtn.on('pointerdown', () => {
+            this.detailContainer.setVisible(false);
+        });
+        this.detailContainer.add(closeBtn);
 
         // Placeholder inicial
         this.detailPlaceholder = this.scene.add.text(w / 2, h / 2, 'Selecciona un hechizo\npara ver sus detalles...', {
@@ -330,35 +488,67 @@ export class SpellBook {
         this.detailContainer.add(this.detailContent);
 
         // Icono gigante
-        this.dIcon = this.scene.add.text(60, 60, '', { fontSize: '60px' }).setOrigin(0.5);
+        this.dIcon = this.scene.add.text(55, 55, '', { fontSize: '50px' }).setOrigin(0.5);
         this.detailContent.add(this.dIcon);
 
         // Nombre
-        this.dName = this.scene.add.text(120, 40, '', {
-            fontSize: '22px', color: '#bf360c', fontStyle: 'bold', fontFamily: Theme.fonts.title
+        this.dName = this.scene.add.text(110, 35, '', {
+            fontSize: '20px', color: '#bf360c', fontStyle: 'bold', fontFamily: Theme.fonts.title
         }).setOrigin(0, 0.5);
         this.detailContent.add(this.dName);
 
-        // Coste PA
-        this.dCost = this.scene.add.text(120, 70, '', {
-            fontSize: '14px', color: '#1565c0', fontStyle: 'bold'
+        this.dReqLevel = this.scene.add.text(110, 58, '', {
+            fontSize: '12px', color: '#6d4c41'
         }).setOrigin(0, 0.5);
+        this.detailContent.add(this.dReqLevel);
+
+        // Coste PA
+        this.dCost = this.scene.add.text(w - 90, 35, '', {
+            fontSize: '13px', color: '#1565c0', fontStyle: 'bold'
+        }).setOrigin(1, 0.5);
         this.detailContent.add(this.dCost);
 
+        this.dRange = this.scene.add.text(w - 90, 58, '', {
+            fontSize: '12px', color: '#6d4c41'
+        }).setOrigin(1, 0.5);
+        this.detailContent.add(this.dRange);
+
         // Descripción Lore y Efectos
-        this.dLore = this.scene.add.text(w / 2, 140, '', {
+        this.dLore = this.scene.add.text(w / 2, 110, '', {
             fontSize: '13px', color: '#5d4037', fontStyle: 'italic',
             wordWrap: { width: w - 30 }, align: 'center'
         }).setOrigin(0.5, 0);
         this.detailContent.add(this.dLore);
 
-        // Stats Técnicos
-        this.dStats = this.scene.add.text(20, 240, '', {
-            fontSize: '14px', color: '#333',
+        this.dLevels = this.scene.add.text(20, 170, '', {
+            fontSize: '12px', color: '#333',
             fontFamily: 'Consolas, monospace',
-            lineSpacing: 10
+            lineSpacing: 6
         });
-        this.detailContent.add(this.dStats);
+        this.detailContent.add(this.dLevels);
+
+        this.dEffectsTitle = this.scene.add.text(20, 300, 'Efectos', {
+            fontSize: '12px', color: '#5d4037', fontStyle: 'bold'
+        });
+        this.detailContent.add(this.dEffectsTitle);
+
+        this.dEffects = this.scene.add.text(20, 322, '', {
+            fontSize: '12px', color: '#333',
+            wordWrap: { width: w - 40 }
+        });
+        this.detailContent.add(this.dEffects);
+
+        this.dOtherTitle = this.scene.add.text(20, 400, 'Otras caracteristicas', {
+            fontSize: '12px', color: '#5d4037', fontStyle: 'bold'
+        });
+        this.detailContent.add(this.dOtherTitle);
+
+        this.dOther = this.scene.add.text(20, 422, '', {
+            fontSize: '12px', color: '#333',
+            wordWrap: { width: w - 40 },
+            lineSpacing: 6
+        });
+        this.detailContent.add(this.dOther);
     }
 
     createQuickBar(centerX, y) {
@@ -369,6 +559,7 @@ export class SpellBook {
 
         // Configuración de Slots: 10 slots
         const slotSize = 50;
+        this.quickBarSlotSize = slotSize;
         const spacing = 4; // Separación para que se vean bien
         const totalW = 10 * slotSize + 9 * spacing;
         const startX = -totalW / 2 + slotSize / 2;
@@ -410,11 +601,51 @@ export class SpellBook {
         slotContainer.add(icon);
 
         // Zona interactiva
-        const zone = this.scene.add.zone(0, 0, size, size).setInteractive({ useHandCursor: true });
+        const zone = this.scene.add.zone(0, 0, size, size).setInteractive({ useHandCursor: true, draggable: true });
 
-        zone.on('pointerdown', () => this.assignSpellToSlot(index));
+        zone.on('pointerup', () => {
+            if (this.isDraggingQuickBar) return;
+            this.assignSpellToSlot(index);
+        });
         zone.on('pointerover', () => draw(true));
         zone.on('pointerout', () => draw(false));
+
+        zone.on('dragstart', (pointer) => {
+            const spellId = this.equippedSpells[index];
+            if (!spellId) return;
+            const spell = this.classSpells.find(s => s.id === spellId);
+            if (!spell) return;
+
+            this.isDraggingQuickBar = true;
+            this.dragSlotIndex = index;
+            this.dragIcon = this.scene.add.text(pointer.x, pointer.y, spell.icon, {
+                fontSize: '26px'
+            }).setOrigin(0.5).setDepth(4000).setScrollFactor(0);
+            icon.setAlpha(0.2);
+        });
+
+        zone.on('drag', (pointer) => {
+            if (this.dragIcon) {
+                this.dragIcon.setPosition(pointer.x, pointer.y);
+            }
+        });
+
+        zone.on('dragend', (pointer) => {
+            if (this.dragSlotIndex === -1) return;
+
+            const dropIndex = this.getSlotIndexAt(pointer);
+            if (dropIndex !== null && dropIndex !== this.dragSlotIndex) {
+                this.swapQuickSlots(this.dragSlotIndex, dropIndex);
+            }
+
+            this.dragSlotIndex = -1;
+            this.isDraggingQuickBar = false;
+            if (this.dragIcon) {
+                this.dragIcon.destroy();
+                this.dragIcon = null;
+            }
+            icon.setAlpha(1);
+        });
 
         slotContainer.add(zone);
 
@@ -425,11 +656,52 @@ export class SpellBook {
             if (spell) icon.setText(spell.icon);
         }
 
-        this.slotElements.push({ container: slotContainer, icon, index });
+        this.slotElements.push({ container: slotContainer, icon, index, zone });
     }
 
-    selectSpell(spellId) {
+    getSlotIndexAt(pointer): number | null {
+        if (!this.container) return null;
+        const local = this.container.getLocalPoint(pointer.x, pointer.y);
+        const half = this.quickBarSlotSize / 2;
+
+        for (const slot of this.slotElements) {
+            const dx = Math.abs(local.x - slot.container.x);
+            const dy = Math.abs(local.y - slot.container.y);
+            if (dx <= half && dy <= half) {
+                return slot.index;
+            }
+        }
+
+        return null;
+    }
+
+    swapQuickSlots(fromIndex: number, toIndex: number) {
+        const fromId = this.equippedSpells[fromIndex] || null;
+        const toId = this.equippedSpells[toIndex] || null;
+
+        this.equippedSpells[fromIndex] = toId;
+        this.equippedSpells[toIndex] = fromId;
+
+        this.updateQuickBarIcons();
+        this.player.spellIds = this.equippedSpells.filter(id => !!id);
+        this.scene.events.emit('spells-changed', this.getEquippedSpells());
+    }
+
+    updateQuickBarIcons() {
+        for (const slot of this.slotElements) {
+            const spellId = this.equippedSpells[slot.index];
+            if (!spellId) {
+                slot.icon.setText('');
+                continue;
+            }
+            const spell = this.classSpells.find(s => s.id === spellId);
+            slot.icon.setText(spell ? spell.icon : '');
+        }
+    }
+
+    selectSpell(spellId, isUnlocked: boolean = true) {
         this.selectedSpellId = spellId;
+        this.selectedSpellUnlocked = isUnlocked;
         const spell = this.classSpells.find(s => s.id === spellId);
 
         if (!spell) return;
@@ -439,58 +711,163 @@ export class SpellBook {
             if (c.isUnlocked) c.drawCard(c.spellId === spellId);
         });
 
-        // Show details
         this.detailPlaceholder.setVisible(false);
         this.detailContent.setVisible(true);
+        this.detailContainer.setVisible(true);
 
         this.dIcon.setText(spell.icon);
         this.dName.setText(spell.name);
+
+        const requiredLevel = this.spellUnlockLevels[spellId] || 1;
+        this.dReqLevel.setText(`Nivel requerido: ${requiredLevel}`);
         this.dCost.setText(`${spell.paCost} PA`);
+        this.dRange.setText(`${spell.minRange}-${spell.maxRange} PAL`);
 
         // Descripción ÚNICA
         this.dLore.setText(spell.description);
 
-        let statsText = `Alcance: ${spell.minRange} - ${spell.maxRange}\n`;
-        statsText += `Línea de visión: ${spell.requiresLineOfSight ? 'Sí' : 'No'}\n`;
+        const currentLevel = this.getSpellLevel(spellId);
+        const critMultiplier = 1.5;
 
-        if (spell.baseDamage > 0) statsText += `Daño: ${spell.baseDamage} (${spell.element})\n`;
-        if (spell.baseHeal > 0) statsText += `Cura: ${spell.baseHeal}\n`;
+        let levelText = 'Niveles del hechizo:\n';
+        for (let lvl = 1; lvl <= 6; lvl++) {
+            const baseDamage = spell.getBaseDamageForLevel(lvl);
+            const baseHeal = spell.getBaseHealForLevel(lvl);
+            const critDamage = Math.floor(baseDamage * critMultiplier);
+            const critHeal = Math.floor(baseHeal * critMultiplier);
+
+            let line = `L${lvl}: `;
+            if (baseDamage > 0) {
+                line += `${baseDamage} (${spell.element})`;
+                line += ` | Crit ${critDamage}`;
+            } else if (baseHeal > 0) {
+                line += `${baseHeal} cura`;
+                line += ` | Crit ${critHeal}`;
+            } else {
+                line += 'Efecto'
+            }
+            if (lvl === currentLevel) line += '  <';
+            levelText += `${line}\n`;
+        }
+
+        this.dLevels.setText(levelText.trim());
 
         const areaName = spell.areaPattern === 'single' ? 'Monobjetivo' :
             spell.areaPattern === 'circle' ? `Circular (${spell.areaSize})` :
                 spell.areaPattern === 'cross' ? `Cruz (${spell.areaSize})` :
                     spell.areaPattern === 'line' ? `Línea (${spell.areaSize})` : 'Zona';
 
-        statsText += `Área: ${areaName}`;
-
         // Añadir info de efectos si existen
         if (spell.effects && spell.effects.length > 0) {
-            statsText += `\n\nEfectos:\n`;
-            spell.effects.forEach(eff => {
+            const effectsText = spell.effects.map(eff => {
                 const typeName = eff.type === 'buff' ? 'Mejora' :
-                    eff.type === 'debuff' ? 'Maldición' :
+                    eff.type === 'debuff' ? 'Maldicion' :
                         eff.type === 'push' ? 'Empuje' :
-                            eff.type === 'summon' ? 'Invocación' : eff.type;
-                statsText += `- ${typeName}\n`;
-            });
+                            eff.type === 'summon' ? 'Invocacion' : eff.type;
+                return `- ${typeName}`;
+            }).join('\n');
+            this.dEffects.setText(effectsText);
+        } else {
+            this.dEffects.setText('Sin efectos adicionales.');
         }
 
-        this.dStats.setText(statsText);
+        const otherText = [
+            `Linea de vision: ${spell.requiresLineOfSight ? 'Si' : 'No'}`,
+            `Area: ${spell.areaPattern}`,
+            `Nivel actual: ${currentLevel}/6`
+        ].join('\n');
+        this.dOther.setText(otherText);
     }
 
     assignSpellToSlot(slotIndex) {
         if (!this.selectedSpellId) return;
+        if (!this.selectedSpellUnlocked) return;
 
         const spell = this.classSpells.find(s => s.id === this.selectedSpellId);
         if (!spell) return;
 
+        const existingIndex = this.equippedSpells.findIndex(id => id === this.selectedSpellId);
+        if (existingIndex > -1) {
+            this.equippedSpells[existingIndex] = null;
+        }
+
         this.equippedSpells[slotIndex] = this.selectedSpellId;
 
         // Update Slot UI
-        this.slotElements[slotIndex].icon.setText(spell.icon);
+        this.updateQuickBarIcons();
 
         console.log(`[SpellBook] Asignado ${spell.name} a slot ${slotIndex + 1}`);
         this.scene.events.emit('spells-changed', this.getEquippedSpells());
+    }
+
+    updateSpellPointsText() {
+        if (!this.spellPointsText) return;
+        const points = this.player?.spellPoints || 0;
+        this.spellPointsText.setText(`Puntos: ${points}`);
+    }
+
+    refreshSpellCards() {
+        for (const card of this.spellCards) {
+            this.updateSpellCard(card.spellId);
+        }
+    }
+
+    getSpellLevel(spellId: string): number {
+        if (!this.isSpellUnlocked(spellId)) return 0;
+        const level = this.player?.spellLevels?.[spellId] || 1;
+        return Math.max(1, level);
+    }
+
+    isSpellUnlocked(spellId: string): boolean {
+        const playerLevel = this.player?.stats?.level || 1;
+        const required = this.spellUnlockLevels[spellId] || 1;
+        return playerLevel >= required;
+    }
+
+    canUpgradeSpell(spellId: string): boolean {
+        if (!this.isSpellUnlocked(spellId)) return false;
+        const currentLevel = this.getSpellLevel(spellId);
+        if (currentLevel >= 6) return false;
+        const cost = currentLevel + 1;
+        return (this.player?.spellPoints || 0) >= cost;
+    }
+
+    upgradeSpell(spellId: string) {
+        if (!this.canUpgradeSpell(spellId)) return;
+        const currentLevel = this.getSpellLevel(spellId);
+        const cost = currentLevel + 1;
+
+        this.player.spellPoints -= cost;
+        this.player.spellLevels[spellId] = currentLevel + 1;
+        this.updateSpellPointsText();
+        this.updateSpellCard(spellId);
+
+        if (this.selectedSpellId === spellId) {
+            this.selectSpell(spellId, true);
+        }
+
+        this.scene.events.emit('spell-levels-changed', {
+            spellPoints: this.player.spellPoints,
+            spellLevels: this.player.spellLevels
+        });
+    }
+
+    updateSpellCard(spellId: string) {
+        const card = this.spellCards.find(c => c.spellId === spellId);
+        if (!card) return;
+        const level = this.getSpellLevel(spellId);
+        card.levelText.setText(`Nivel ${level}`);
+        card.levelText.setAlpha(card.isUnlocked ? 1 : 0.5);
+
+        if (card.plus) {
+            card.plus.setVisible(this.canUpgradeSpell(spellId));
+        }
+
+        if (card.costNext) {
+            const cost = level + 1;
+            card.costNext.setText(`Coste sig.: ${cost}`);
+            card.costNext.setAlpha(card.isUnlocked ? 1 : 0.5);
+        }
     }
 
     getEquippedSpells() {

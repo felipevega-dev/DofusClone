@@ -215,7 +215,9 @@ export class WorldScene extends Phaser.Scene {
                     this.player.characterId,
                     this.player.xp,
                     this.player.stats.level,
-                    this.player.spellIds
+                    this.player.spellIds,
+                    this.player.spellPoints,
+                    this.player.spellLevels
                 );
                 console.log('[WorldScene] Progress saved to Firebase');
             }
@@ -488,6 +490,20 @@ export class WorldScene extends Phaser.Scene {
 
         this.events.on('spells-changed', (spells) => {
             this.playerSpells = spells;
+        });
+
+        this.events.on('spell-levels-changed', async (data) => {
+            if (this.player.characterId) {
+                await firebaseService.updateCharacterXP(
+                    this.player.characterId,
+                    this.player.xp,
+                    this.player.stats.level,
+                    this.player.spellIds,
+                    this.player.spellPoints,
+                    this.player.spellLevels
+                );
+                console.log('[WorldScene] Spell levels saved to Firebase');
+            }
         });
 
         this.events.on('combat-ended', (data) => {

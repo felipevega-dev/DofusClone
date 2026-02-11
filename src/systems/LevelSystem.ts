@@ -78,6 +78,8 @@ export class LevelSystem {
             // Puntos de características por nivel (5 puntos como en Dofus)
             player.stats.characteristicPoints = (player.stats.characteristicPoints || 0) + 5;
 
+            player.spellPoints = (player.spellPoints || 0) + 1;
+
             // Aumentar stats base
             player.stats.maxHp += 5;
             player.stats.hp = player.stats.maxHp; // Full heal on level up
@@ -90,8 +92,10 @@ export class LevelSystem {
             this.scene.events.emit('player-level-up', {
                 newLevel: player.stats.level,
                 levelsGained,
-                characteristicPoints: player.stats.characteristicPoints
+                characteristicPoints: player.stats.characteristicPoints,
+                spellPoints: player.spellPoints
             });
+            this.scene.events.emit('spell-points-changed', { spellPoints: player.spellPoints });
         }
 
         return levelsGained;

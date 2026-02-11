@@ -111,6 +111,10 @@ export class CombatController {
         this.scene.defeatedEnemies = [];
         this.scene.entities = [this.scene.player, ...this.scene.enemies, ...this.scene.summons];
 
+        if (this.scene.timeline) {
+            this.scene.timeline.init(this.scene.entities);
+        }
+
         // Preparation events (zones already visible)
         this.scene.events.once('combat-started', () => {
             if (this.combatArena) this.combatArena.hidePreparationZones();
@@ -142,6 +146,11 @@ export class CombatController {
      * @param {Boolean} restoreEnemyGroup - Whether to restore defeated enemy group
      */
     exitCombatArena(restoreEnemyGroup = false) {
+        if (this.scene.timeline) {
+            this.scene.timeline.hide();
+            this.scene.timeline.clear();
+        }
+
         // Recreate exploration map
         this.scene.createExplorationMap();
 

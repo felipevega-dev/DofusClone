@@ -10,6 +10,7 @@ interface TimelineSlot {
     bg: Phaser.GameObjects.Graphics;
     portrait: Phaser.GameObjects.Graphics;
     hpBar: Phaser.GameObjects.Graphics;
+    arrow: Phaser.GameObjects.Text | null;
     entity: any;
 }
 
@@ -120,8 +121,9 @@ export class Timeline {
         slotContainer.add(portrait);
 
         // Indicador de turno activo
+        let arrow: Phaser.GameObjects.Text | null = null;
         if (isActive) {
-            const arrow = this.scene.add.text(this.slotSize / 2, -8, '▼', {
+            arrow = this.scene.add.text(this.slotSize / 2, -8, '▼', {
                 fontSize: '12px',
                 color: '#ffcc00'
             }).setOrigin(0.5);
@@ -154,6 +156,7 @@ export class Timeline {
             bg,
             portrait,
             hpBar,
+            arrow,
             entity
         };
     }
@@ -180,6 +183,26 @@ export class Timeline {
             slot.bg.fillRoundedRect(0, 0, this.slotSize, this.slotSize, 4);
             slot.bg.lineStyle(borderWidth, borderColor, 1);
             slot.bg.strokeRoundedRect(0, 0, this.slotSize, this.slotSize, 4);
+
+            if (isActive) {
+                if (!slot.arrow) {
+                    slot.arrow = this.scene.add.text(this.slotSize / 2, -8, '▼', {
+                        fontSize: '12px',
+                        color: '#ffcc00'
+                    }).setOrigin(0.5);
+                    slot.container.add(slot.arrow);
+                    this.scene.tweens.add({
+                        targets: slot.arrow,
+                        y: -5,
+                        duration: 500,
+                        yoyo: true,
+                        repeat: -1
+                    });
+                }
+                slot.arrow.setVisible(true);
+            } else if (slot.arrow) {
+                slot.arrow.setVisible(false);
+            }
         }
     }
 

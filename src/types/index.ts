@@ -280,6 +280,8 @@ export interface CharacterData {
     xp: number;
     stats: EntityStats;
     spellIds: string[];
+    spellPoints?: number;
+    spellLevels?: Record<string, number>;
     inventory?: InventoryItem[];
     equipment?: Record<string, string>;
     kamas: number;

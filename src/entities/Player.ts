@@ -20,6 +20,8 @@ export class Player extends BaseEntity {
     race: ClassName;
     xp: number;
     spellIds: string[];
+    spellPoints: number;
+    spellLevels: Record<string, number>;
     kamas: number;
     bonusAttack: number;
     regenTimer: Phaser.Time.TimerEvent | null;
@@ -45,6 +47,8 @@ export class Player extends BaseEntity {
         this.race = 'Warrior';
         this.xp = 0;
         this.spellIds = [];
+        this.spellPoints = 0;
+        this.spellLevels = {};
         this.kamas = 0;
 
         // Bonus de equipamiento
@@ -185,6 +189,8 @@ export class Player extends BaseEntity {
         this.race = charData.race || 'Warrior';
         this.xp = charData.xp || 0;
         this.spellIds = charData.spells || [];
+        this.spellPoints = charData.spellPoints || 0;
+        this.spellLevels = charData.spellLevels || {};
 
         this.stats.level = charData.level || 1;
 
@@ -208,6 +214,12 @@ export class Player extends BaseEntity {
         this.stats.currentPA = this.stats.pa;
         this.stats.currentPM = this.stats.pm;
 
+        for (const spellId of this.spellIds) {
+            if (!this.spellLevels[spellId]) {
+                this.spellLevels[spellId] = 1;
+            }
+        }
+
         console.log(`[Player] Loaded from Firebase: ${this.name} (${this.race}) Lvl ${this.stats.level}`);
     }
 
@@ -218,6 +230,8 @@ export class Player extends BaseEntity {
         level: number;
         xp: number;
         spells: string[];
+        spellPoints: number;
+        spellLevels: Record<string, number>;
         stats: {
             vit: number;
             pa: number;
@@ -230,6 +244,8 @@ export class Player extends BaseEntity {
             level: this.stats.level,
             xp: this.xp,
             spells: this.spellIds,
+            spellPoints: this.spellPoints || 0,
+            spellLevels: this.spellLevels || {},
             stats: {
                 vit: this.stats.vit,
                 pa: this.stats.pa,
@@ -272,6 +288,9 @@ export class Player extends BaseEntity {
                 for (const spell of spells) {
                     if (!this.spellIds.includes(spell.id)) {
                         this.spellIds.push(spell.id);
+                        if (!this.spellLevels[spell.id]) {
+                            this.spellLevels[spell.id] = 1;
+                        }
                         newSpells.push(spell);
                     }
                 }
@@ -280,6 +299,7 @@ export class Player extends BaseEntity {
             // Aumentar stats por nivel
             const levelsGained = newLevel - oldLevel;
             this.stats.characteristicPoints = (this.stats.characteristicPoints || 0) + (levelsGained * 5);
+            this.spellPoints = (this.spellPoints || 0) + levelsGained;
 
             this.stats.maxHp = this.stats.vit + (this.stats.level - 1) * 5;
             this.stats.hp = this.stats.maxHp;
@@ -288,6 +308,7 @@ export class Player extends BaseEntity {
             this.updateHealthBar();
             this.scene.events.emit('player-hp-changed', this.stats.hp, this.stats.maxHp);
             this.scene.events.emit('update-player-hp');
+            this.scene.events.emit('spell-points-changed', { spellPoints: this.spellPoints });
 
 
             console.log(`[Player] LEVEL UP! ${oldLevel} -> ${newLevel}`);

@@ -64,6 +64,11 @@ export class CharacterCreationScene extends Phaser.Scene {
                 level: 1,
                 xp: 0,
                 spellIds: initialSpells,
+                spellPoints: 0,
+                spellLevels: initialSpells.reduce((acc, id) => {
+                    acc[id] = 1;
+                    return acc;
+                }, {} as Record<string, number>),
                 stats: this.getInitialStats(cls)
             });
 

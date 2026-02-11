@@ -282,23 +282,40 @@ export class InputController {
     drawPathPreview(path) {
         if (!path || path.length === 0) return;
 
-        const color = gameData.currentState === GameState.COMBAT ? 0x00aaff : 0xffff00;
-        let prevPos = this.scene.map.cartesianToIsometric(this.scene.player.gridX, this.scene.player.gridY);
+        const inCombat = gameData.currentState === GameState.COMBAT;
+
+        if (!inCombat) {
+            const color = 0xffff00;
+            let prevPos = this.scene.map.cartesianToIsometric(this.scene.player.gridX, this.scene.player.gridY);
+
+            for (let i = 0; i < path.length; i++) {
+                const pos = this.scene.map.cartesianToIsometric(path[i].x, path[i].y);
+                this.pathPreview.fillStyle(color, 0.6);
+                this.pathPreview.fillCircle(pos.x, pos.y, 4);
+                this.pathPreview.lineStyle(2, color, 0.4);
+                this.pathPreview.lineBetween(prevPos.x, prevPos.y, pos.x, pos.y);
+                prevPos = pos;
+            }
+            return;
+        }
+
+        const tileW = this.scene.map.tileWidth;
+        const tileH = this.scene.map.tileHeight;
 
         for (let i = 0; i < path.length; i++) {
             const pos = this.scene.map.cartesianToIsometric(path[i].x, path[i].y);
+            const stepColor = i >= this.scene.player.stats.currentPM ? 0x666666 : 0xffa500;
 
-            let stepColor = color;
-            if (gameData.currentState === GameState.COMBAT && i >= this.scene.player.stats.currentPM) {
-                stepColor = 0x666666;
-            }
-
-            this.pathPreview.fillStyle(stepColor, 0.6);
-            this.pathPreview.fillCircle(pos.x, pos.y, 4);
-            this.pathPreview.lineStyle(2, stepColor, 0.4);
-            this.pathPreview.lineBetween(prevPos.x, prevPos.y, pos.x, pos.y);
-
-            prevPos = pos;
+            this.pathPreview.fillStyle(stepColor, 0.35);
+            this.pathPreview.lineStyle(2, stepColor, 0.7);
+            this.pathPreview.beginPath();
+            this.pathPreview.moveTo(pos.x, pos.y - tileH / 2);
+            this.pathPreview.lineTo(pos.x + tileW / 2, pos.y);
+            this.pathPreview.lineTo(pos.x, pos.y + tileH / 2);
+            this.pathPreview.lineTo(pos.x - tileW / 2, pos.y);
+            this.pathPreview.closePath();
+            this.pathPreview.fillPath();
+            this.pathPreview.strokePath();
         }
     }
 
