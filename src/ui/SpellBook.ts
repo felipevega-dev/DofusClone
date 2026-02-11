@@ -41,6 +41,12 @@ export class SpellBook {
     dEffects: any;
     dOtherTitle: any;
     dOther: any;
+    detailLevelButtons: Phaser.GameObjects.Text[];
+    detailLevelLabel: Phaser.GameObjects.Text | null;
+    detailEffectsNormalTab: Phaser.GameObjects.Text | null;
+    detailEffectsCritTab: Phaser.GameObjects.Text | null;
+    selectedDetailLevel: number;
+    showCritPreview: boolean;
     quickBarSlotSize: number;
     dragSlotIndex: number;
     dragIcon: Phaser.GameObjects.Text | null;
@@ -83,6 +89,12 @@ export class SpellBook {
         this.spellPointsText = null;
         this.listHeaderText = null;
         this.spellUnlockLevels = {};
+        this.detailLevelButtons = [];
+        this.detailLevelLabel = null;
+        this.detailEffectsNormalTab = null;
+        this.detailEffectsCritTab = null;
+        this.selectedDetailLevel = 1;
+        this.showCritPreview = false;
     }
 
     create(player) {
@@ -109,7 +121,7 @@ export class SpellBook {
 
         // Panel más ancho para el estilo "libro abierto"
         const panelWidth = 950;
-        const panelHeight = 600;
+        const panelHeight = 700;
 
         this.container = this.scene.add.container(width / 2, height / 2);
         this.container.setDepth(3000);
@@ -135,8 +147,6 @@ export class SpellBook {
         spine.fillRect(-2, -panelHeight / 2 + 50, 4, panelHeight - 150);
         this.container.add(spine);
 
-        // Header
-        this.createHeader(panelWidth, panelHeight);
 
         // ===== PÁGINA IZQUIERDA: DETALLE HECHIZO =====
         this.createSpellDetailSection(-panelWidth / 2 + 30, -panelHeight / 2 + 70, panelWidth / 2 - 60, panelHeight - 200);
@@ -226,25 +236,6 @@ export class SpellBook {
 
         this.player.spellIds = this.equippedSpells.filter(id => !!id);
         this.scene.events.emit('spells-changed', this.getEquippedSpells());
-    }
-
-    createHeader(panelWidth, panelHeight) {
-        const headerBg = this.scene.add.graphics();
-        headerBg.fillStyle(this.borderColor, 1);
-        headerBg.fillRoundedRect(-panelWidth / 2 + 10, -panelHeight / 2 + 10, panelWidth - 20, 40, { tl: 10, tr: 10, bl: 0, br: 0 });
-        this.container.add(headerBg);
-
-        const classIcons = { 'Warrior': '⚔️', 'Mage': '🔮', 'Archer': '🏹' };
-        const icon = classIcons[this.player.race] || '📖';
-
-        const title = this.scene.add.text(0, -panelHeight / 2 + 30, `${icon} GRIMORIO - ${this.player.race.toUpperCase()}`, {
-            fontSize: '20px',
-            fontFamily: Theme.fonts.title,
-            fontStyle: 'bold',
-            color: '#fff'
-        }).setOrigin(0.5);
-        this.container.add(title);
-
     }
 
     createSpellListSection(x, y, w, h) {
@@ -513,6 +504,29 @@ export class SpellBook {
         }).setOrigin(1, 0.5);
         this.detailContent.add(this.dRange);
 
+        this.detailLevelLabel = this.scene.add.text(w - 190, 20, 'Niveles del hechizo:', {
+            fontSize: '11px', color: '#6d4c41'
+        }).setOrigin(1, 0.5);
+        this.detailContent.add(this.detailLevelLabel);
+
+        const levelStartX = w - 170;
+        for (let i = 1; i <= 6; i++) {
+            const btn = this.scene.add.text(levelStartX + (i - 1) * 18, 20, `${i}`, {
+                fontSize: '12px',
+                color: '#5d4037',
+                fontStyle: 'bold'
+            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+
+            btn.on('pointerdown', () => {
+                this.selectedDetailLevel = i;
+                if (this.selectedSpellId) {
+                    this.updateDetailView(this.selectedSpellId);
+                }
+            });
+            this.detailContent.add(btn);
+            this.detailLevelButtons.push(btn);
+        }
+
         // Descripción Lore y Efectos
         this.dLore = this.scene.add.text(w / 2, 110, '', {
             fontSize: '13px', color: '#5d4037', fontStyle: 'italic',
@@ -527,10 +541,33 @@ export class SpellBook {
         });
         this.detailContent.add(this.dLevels);
 
-        this.dEffectsTitle = this.scene.add.text(20, 300, 'Efectos', {
+        this.dEffectsTitle = this.scene.add.text(20, 160, 'Efectos', {
             fontSize: '12px', color: '#5d4037', fontStyle: 'bold'
         });
         this.detailContent.add(this.dEffectsTitle);
+
+        const tabsY = 200; 
+        this.detailEffectsNormalTab = this.scene.add.text(90, tabsY, 'Normales', {
+            fontSize: '11px', color: '#5d4037', fontStyle: 'bold'
+        }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+        this.detailEffectsCritTab = this.scene.add.text(170, tabsY, 'Criticos', {
+            fontSize: '11px', color: '#9e9e9e'
+        }).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+
+        this.detailEffectsNormalTab.on('pointerdown', () => {
+            this.showCritPreview = false;
+            if (this.selectedSpellId) {
+                this.updateDetailView(this.selectedSpellId);
+            }
+        });
+        this.detailEffectsCritTab.on('pointerdown', () => {
+            this.showCritPreview = true;
+            if (this.selectedSpellId) {
+                this.updateDetailView(this.selectedSpellId);
+            }
+        });
+        this.detailContent.add(this.detailEffectsNormalTab);
+        this.detailContent.add(this.detailEffectsCritTab);
 
         this.dEffects = this.scene.add.text(20, 322, '', {
             fontSize: '12px', color: '#333',
@@ -706,6 +743,9 @@ export class SpellBook {
 
         if (!spell) return;
 
+        const currentLevel = this.getSpellLevel(spellId);
+        this.selectedDetailLevel = Math.max(1, Math.min(6, currentLevel));
+
         // Update cards visual
         this.spellCards.forEach(c => {
             if (c.isUnlocked) c.drawCard(c.spellId === spellId);
@@ -715,6 +755,16 @@ export class SpellBook {
         this.detailContent.setVisible(true);
         this.detailContainer.setVisible(true);
 
+        this.updateDetailView(spellId);
+    }
+
+    updateDetailView(spellId: string) {
+        const spell = this.classSpells.find(s => s.id === spellId);
+        if (!spell) return;
+
+        const currentLevel = this.getSpellLevel(spellId);
+        const detailLevel = Math.max(1, Math.min(6, this.selectedDetailLevel));
+
         this.dIcon.setText(spell.icon);
         this.dName.setText(spell.name);
 
@@ -722,61 +772,130 @@ export class SpellBook {
         this.dReqLevel.setText(`Nivel requerido: ${requiredLevel}`);
         this.dCost.setText(`${spell.paCost} PA`);
         this.dRange.setText(`${spell.minRange}-${spell.maxRange} PAL`);
-
-        // Descripción ÚNICA
         this.dLore.setText(spell.description);
 
-        const currentLevel = this.getSpellLevel(spellId);
-        const critMultiplier = 1.5;
-
-        let levelText = 'Niveles del hechizo:\n';
-        for (let lvl = 1; lvl <= 6; lvl++) {
-            const baseDamage = spell.getBaseDamageForLevel(lvl);
-            const baseHeal = spell.getBaseHealForLevel(lvl);
-            const critDamage = Math.floor(baseDamage * critMultiplier);
-            const critHeal = Math.floor(baseHeal * critMultiplier);
-
-            let line = `L${lvl}: `;
-            if (baseDamage > 0) {
-                line += `${baseDamage} (${spell.element})`;
-                line += ` | Crit ${critDamage}`;
-            } else if (baseHeal > 0) {
-                line += `${baseHeal} cura`;
-                line += ` | Crit ${critHeal}`;
-            } else {
-                line += 'Efecto'
-            }
-            if (lvl === currentLevel) line += '  <';
-            levelText += `${line}\n`;
+        this.updateLevelButtons(currentLevel, detailLevel);
+        if (this.detailEffectsNormalTab && this.detailEffectsCritTab) {
+            this.detailEffectsNormalTab.setColor(this.showCritPreview ? '#9e9e9e' : '#5d4037');
+            this.detailEffectsCritTab.setColor(this.showCritPreview ? '#bf360c' : '#9e9e9e');
         }
 
-        this.dLevels.setText(levelText.trim());
+        const elementIcon = this.getElementIcon(spell.element);
+        const elementName = this.getElementName(spell.element);
+        const damageRange = this.getDamageRangeForLevel(spell, detailLevel, this.showCritPreview);
+        const healRange = this.getHealRangeForLevel(spell, detailLevel, this.showCritPreview);
+
+        const levelLines: string[] = [];
+        if (damageRange) {
+            const { min, max } = damageRange;
+            levelLines.push(`${elementIcon} Daño ${elementName}: ${min}-${max}`);
+        }
+        if (healRange) {
+            const { min, max } = healRange;
+            levelLines.push(`${elementIcon} Curacion: ${min}-${max}`);
+        }
+        if (levelLines.length === 0) {
+            levelLines.push(`${elementIcon} Efecto especial`);
+        }
 
         const areaName = spell.areaPattern === 'single' ? 'Monobjetivo' :
             spell.areaPattern === 'circle' ? `Circular (${spell.areaSize})` :
                 spell.areaPattern === 'cross' ? `Cruz (${spell.areaSize})` :
-                    spell.areaPattern === 'line' ? `Línea (${spell.areaSize})` : 'Zona';
+                    spell.areaPattern === 'line' ? `Linea (${spell.areaSize})` : 'Zona';
 
-        // Añadir info de efectos si existen
+        const extraEffects: string[] = [];
         if (spell.effects && spell.effects.length > 0) {
-            const effectsText = spell.effects.map(eff => {
+            extraEffects.push(...spell.effects.map(eff => {
                 const typeName = eff.type === 'buff' ? 'Mejora' :
                     eff.type === 'debuff' ? 'Maldicion' :
                         eff.type === 'push' ? 'Empuje' :
                             eff.type === 'summon' ? 'Invocacion' : eff.type;
-                return `- ${typeName}`;
-            }).join('\n');
-            this.dEffects.setText(effectsText);
-        } else {
-            this.dEffects.setText('Sin efectos adicionales.');
+                return `• ${typeName}`;
+            }));
         }
+
+        const effectsText = [...levelLines.map(line => `• ${line}`), ...extraEffects];
+        this.dEffects.setText(effectsText.length > 0 ? effectsText.join('\n') : 'Sin efectos adicionales.');
 
         const otherText = [
             `Linea de vision: ${spell.requiresLineOfSight ? 'Si' : 'No'}`,
-            `Area: ${spell.areaPattern}`,
-            `Nivel actual: ${currentLevel}/6`
+            `Area: ${areaName}`,
+            `Nivel actual: ${currentLevel}/6`,
+            `Vista: Nivel ${detailLevel}${this.showCritPreview ? ' (Critico)' : ''}`
         ].join('\n');
         this.dOther.setText(otherText);
+    }
+
+    updateLevelButtons(currentLevel: number, detailLevel: number) {
+        this.detailLevelButtons.forEach((btn, index) => {
+            const lvl = index + 1;
+            if (lvl === detailLevel) {
+                btn.setColor('#bf360c');
+            } else if (lvl > currentLevel) {
+                btn.setColor('#9e9e9e');
+            } else {
+                btn.setColor('#5d4037');
+            }
+        });
+    }
+
+    getElementIcon(element: string): string {
+        switch (element) {
+            case 'fire': return '🔥';
+            case 'water': return '💧';
+            case 'earth': return '🪨';
+            case 'air': return '💨';
+            default: return '⚪';
+        }
+    }
+
+    getElementName(element: string): string {
+        switch (element) {
+            case 'fire': return 'Fuego';
+            case 'water': return 'Agua';
+            case 'earth': return 'Tierra';
+            case 'air': return 'Aire';
+            default: return 'Neutral';
+        }
+    }
+
+    getDamageRangeForLevel(spell, level: number, isCrit: boolean): { min: number; max: number } | null {
+        if (!spell || spell.baseDamage <= 0) return null;
+
+        const critMultiplier = 1.5;
+        let base = spell.getBaseDamageForLevel(level);
+        if (isCrit) base = Math.floor(base * critMultiplier);
+
+        const statBonus = this.getElementStatBonus(spell.element);
+        const scaled = Math.floor(base * (1 + statBonus / 100));
+
+        const variance = 0.1;
+        const min = Math.floor(scaled * (1 - variance));
+        const max = Math.floor(scaled * (1 + variance));
+        return { min, max };
+    }
+
+    getHealRangeForLevel(spell, level: number, isCrit: boolean): { min: number; max: number } | null {
+        if (!spell || spell.baseHeal <= 0) return null;
+
+        const critMultiplier = 1.5;
+        let base = spell.getBaseHealForLevel(level);
+        if (isCrit) base = Math.floor(base * critMultiplier);
+
+        const wisBonus = this.player?.stats?.characteristics?.wis || 0;
+        const scaled = Math.floor(base * (1 + wisBonus / 100));
+        return { min: scaled, max: scaled };
+    }
+
+    getElementStatBonus(element: string): number {
+        const chars = this.player?.stats?.characteristics || {};
+        switch (element) {
+            case 'fire': return chars.int || 0;
+            case 'water': return chars.cha || 0;
+            case 'earth': return chars.str || 0;
+            case 'air': return chars.agi || 0;
+            default: return 0;
+        }
     }
 
     assignSpellToSlot(slotIndex) {
@@ -803,7 +922,7 @@ export class SpellBook {
     updateSpellPointsText() {
         if (!this.spellPointsText) return;
         const points = this.player?.spellPoints || 0;
-        this.spellPointsText.setText(`Puntos: ${points}`);
+        this.spellPointsText.setText(`${points}`);
     }
 
     refreshSpellCards() {
